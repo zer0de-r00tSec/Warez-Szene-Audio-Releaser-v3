@@ -1,2 +1,119 @@
-# Warez-Szene-Audio-Releaser-v3
-**Warez Audio Releaser v3** is a highly specialized, multi-threaded command-line tool designed to completely automate the creation of Scene-compliant Music Releases.
+<div align="center">
+  <pre>
+   ___  ___  ___  _   ____         
+  / _ \/ _ \/ _ \| |_/ / __/___  __
+ / , _/ // / // / __/ _\ \/ -_)/ _/
+/_/|_|\___/\___/\__/_/___/\__/\__/ 
+  A U D I O   R E L E A S E R   v3
+  </pre>
+  <p><b>The ultimate, fully automated Scene-Release Generator for MP3 & FLAC.</b></p>
+  <p>
+    <img src="https://img.shields.io/badge/Python-3.9+-blue.svg" alt="Python 3.9+" />
+    <img src="https://img.shields.io/badge/Scene-Compliant-success.svg" alt="Scene Compliant" />
+    <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License MIT" />
+    <img src="https://img.shields.io/badge/Upload-FTP%20%7C%20SFTP-orange.svg" alt="Upload protocols" />
+  </p>
+</div>
+
+---
+
+## 🎧 About The Project
+
+**Warez Audio Releaser v3** is a highly specialized, multi-threaded command-line tool designed to completely automate the creation of Scene-compliant Music Releases. 
+Just throw in a folder with raw `.mp3` or `.flac` files, and the engine handles the rest: It reads ID3/Vorbis tags, cleans up filenames, generates `.sfv` & `.m3u` files, builds beautiful ASCII `.nfo` files, uploads everything via FTP/SFTP, and announces the release to IRC, Discord, and Telegram.
+
+Say goodbye to manual renaming and tagging. **Fully automated. Zero bloat.**
+
+## 🔥 Features
+
+* **🏷️ Smart Tag Parsing:** Uses `mutagen` to extract exact durations, bitrates, sample rates, catalog numbers, and labels directly from the audio files.
+* **📏 Strict Scene Renaming:** Forces strict Scene rules for directories and files (replaces spaces with underscores, normalizes umlauts, drops illegal characters).
+* **💿 Sampler Auto-Detection:** Automatically detects multi-artist albums and prefixes the release folder with `VA-` (Various Artists).
+* **📝 Meta-Data Generation:** 
+  * Blazing fast, multi-threaded CRC32 `.sfv` hashing.
+  * Dynamic `.m3u` / `.pls` playlist creation with relative paths.
+  * Fully automated ASCII `.nfo` generation including perfectly formatted tracklists and calculated total playtimes.
+* **📡 Multi-Protocol Upload:** Supports standard FTP, FTPS (TLS), and secure SFTP (SSH). Uploads meta-files first, then multi-threads the audio files.
+* **📢 Multi-Platform Announce:** Automatically fires `!pre` commands to your IRC channels (incl. NickServ identify & Channel Keys), Discord Webhooks, and Telegram Bots.
+* **⚡ Batch Processing:** Drop 50 album folders into your input directory, run with `--batch`, and watch the magic happen.
+
+---
+
+## 🛠️ Installation
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/zer0de-r00tSec/Warez-Audio-Releaser-v3.git
+   cd Warez-Audio-Releaser-v3
+   ```
+
+2. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+   *(Required: `mutagen`, `paramiko`, `pyyaml`, `requests`, `rich`)*
+
+---
+
+## ⚙️ Configuration
+
+All settings are stored in `config/config.yml`. Open it and adjust your Group Name, FTP credentials, and Announce settings. 
+
+Templates for your NFO and announce texts are located in the `templates/` directory. Feel free to customize your ASCII art!
+
+---
+
+## 🚀 Usage
+
+Start the tool via CLI. The beautiful `rich` terminal output will guide you through the process.
+
+**Standard Release (Single Album):**
+```bash
+python main.py -i "./input_music/My_Awesome_Album"
+```
+
+**Override Source (e.g., force CD or VINYL instead of WEB):**
+```bash
+python main.py -i "./input_music/My_Awesome_Album" -s CD
+```
+
+**🔥 The Magic Batch-Mode:**
+Got a folder full of unsorted albums? Process them ALL at once recursively:
+```bash
+python main.py -i "./input_music/Unsorted_Albums" --batch
+```
+
+**Auto-Delete Source Files after successful Release:**
+```bash
+python main.py -i "./input_music/Album" --delete
+```
+
+**Quiet Mode (No CLI colors/output, only logs to file):**
+```bash
+python main.py -i "./input_music/Album" -q
+```
+
+---
+
+## 📁 Output Structure
+
+The Engine transforms your chaotic input into a clean, unpacked Scene directory:
+
+```text
+VA-Bravo_Hits_Vol_1-CD-MP3-2026-GROUP/
+├── 01-backstreet_boys_-_quit_playing_games.mp3
+├── 02-spice_girls_-_wannabe.mp3
+├── VA-Bravo_Hits_Vol_1-CD-MP3-2026-GROUP.m3u
+├── VA-Bravo_Hits_Vol_1-CD-MP3-2026-GROUP.nfo
+└── VA-Bravo_Hits_Vol_1-CD-MP3-2026-GROUP.sfv
+```
+
+---
+
+## ⚠️ Disclaimer
+
+This tool is created for **educational and archival purposes only**. The authors do not support or encourage software piracy or copyright infringement. You are solely responsible for your actions and the files you process and upload using this software.
+
+<div align="center">
+  <i>Written with ❤️ by zer0.de / R00tSec</i>
+</div>
