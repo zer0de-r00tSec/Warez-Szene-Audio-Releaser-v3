@@ -43,8 +43,8 @@ Say goodbye to manual renaming and tagging. **Fully automated. Zero bloat.**
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/zer0de-r00tSec/Warez-Audio-Releaser-v3.git
-   cd Warez-Audio-Releaser-v3
+   git clone https://github.com/zer0de-r00tSec/Warez-Szene-Audio-Releaser-v3.git
+   cd Warez-Szene-Audio-Releaser-v3
    ```
 
 2. **Install dependencies:**
