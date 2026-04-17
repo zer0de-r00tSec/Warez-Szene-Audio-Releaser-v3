@@ -1,0 +1,4 @@
+PRIVMSG {channel} :!pre {release}
+PRIVMSG {channel} :Wir feuern euch nun {release} um die Ohren!
+PRIVMSG {channel} :Frisch von der Presse: {release} - Viel Spass!
+PRIVMSG {channel} :New Pre: {release}

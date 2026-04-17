@@ -1,0 +1,27 @@
+       ___  ___  ___  _   ____         
+      / _ \/ _ \/ _ \| |_/ / __/___  __
+     / , _/ // / // / __/ _\ \/ -_)/ _/
+    /_/|_|\___/\___/\__/_/___/\__/\__/ 
+    -----------------------------------
+    ARTIST.....: {artist}
+    ALBUM......: {album}
+    GENRE......: {genre}
+    YEAR.......: {year}
+    
+    LABEL......: {label}
+    CATALOG.NR.: {catalog}
+    
+    SOURCE.....: {source}
+    FORMAT.....: {format}
+    BITRATE....: {bitrate}
+    HERTZ......: {sample_rate}
+    
+    SIZE.......: {total_size_mb} MB
+    PLAYTIME...: {total_duration_min}
+    -----------------------------------
+    
+    TRACKLIST:
+    -----------------------------------
+{tracklist_formatted}
+    -----------------------------------
+               WE ARE R00TSEC!

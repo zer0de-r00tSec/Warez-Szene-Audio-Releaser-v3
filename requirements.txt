@@ -1,0 +1,16 @@
+# ==========================================
+# Warez Audio Releaser v3 - Dependencies
+# ==========================================
+
+# Core Audio & Meta Parsing
+mutagen>=1.47.0
+
+# FTP & SFTP Uploads
+paramiko>=3.4.0
+
+# Configuration & Utilities
+PyYAML>=6.0.1
+requests>=2.31.0
+
+# Terminal Styling & Logging
+rich>=13.7.0

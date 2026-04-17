@@ -1,0 +1,59 @@
+# ==========================================
+# Warez Audio Releaser - Configuration (v3)
+# ==========================================
+
+general:
+  group_name: "R00tSec"
+  input_dir: "./source_files"
+  output_dir: "./release"
+  max_threads: 5
+  log_level: "INFO"  # Optionen: "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"
+
+scene_rules:
+  default_source: "WEB"
+  replace_spaces: true
+  replace_umlauts: true
+  allow_cover_art: false
+
+meta_files:
+  generate_nfo: true
+  generate_sfv: true
+  generate_m3u: true
+  generate_pls: false
+  nfo_template_path: "./templates/music.nfo"
+  sfv_uppercase: true
+
+ftp:
+  enabled: true
+  protocol: "sftp"               # Auswahl: "ftp", "ftps" (TLS), oder "sftp"
+  host: "127.0.0.1"
+  port: 22                       # 22 für SFTP, 21 für FTP
+  username: "scene_user"
+  password: "secure_password"
+  upload_dir: "/uploads/MP3"     # Remote Basis-Verzeichnis
+
+# ==========================================
+# Announce Settings (Pre-Channel / Bots)
+# ==========================================
+announce:
+  global_enable: true
+
+  irc:
+    enabled: true
+    server: "irc.ngp.re"
+    port: 6697
+    channel: "#ngpre.talk"
+    channel_key: ""
+    bot_nickname: "R00tSec_Pre"
+    announce_file: "templates/announce_irc.txt"     # NEU
+
+  telegram:
+    enabled: true
+    bot_token: "API_KEY"
+    chat_id: "328882432"
+    announce_file: "templates/announce_telegram.txt" # NEU
+
+  discord:
+    enabled: true
+    webhook_url: "https://discord.com/api/webhooks/..."
+    announce_file: "templates/announce_discord.txt"  # NEU

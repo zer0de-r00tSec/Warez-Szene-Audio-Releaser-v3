@@ -1,0 +1,4 @@
+🚨 NEW PRE: <code>{release}</code>
+🎧 Frisch gedropt: <code>{release}</code> - viel Spaß!
+💿 Release: <code>{release}</code> - jetzt verfügbar!
+🔥 Scene-Drop: <code>{release}</code>

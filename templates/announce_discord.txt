@@ -1,0 +1,4 @@
+🎧 Frisch gepresst: **{release}** - jetzt auf dem FTP!
+🔥 Neues Release raus: **{release}** - viel Spaß damit!
+💿 Scene-Drop: **{release}** - grab it while it's hot!
+🎵 Heute frisch: **{release}** - enjoy!
