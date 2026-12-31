@@ -21,7 +21,14 @@ meta_files:
   generate_m3u: true
   generate_pls: false
   nfo_template_path: "./templates/music.nfo"
+  nfo_encoding: "cp437"          # Zeichensatz klassischer NFO-Viewer, alternativ "utf-8"
   sfv_uppercase: true
+
+# Label und Katalognummer nachschlagen, wenn sie in den Tags fehlen.
+# Dabei gehen Artist und Albumtitel an musicbrainz.org.
+musicbrainz:
+  enabled: false
+  contact: ""                    # MusicBrainz verlangt eine Kontakt-URL oder E-Mail im User-Agent
 
 ftp:
   enabled: true
