@@ -1,5 +1,7 @@
 # ==========================================
 # Warez Audio Releaser - Configuration (v3)
+# BEISPIEL mit allen Standardwerten. Bitte nicht hier ändern:
+# Lege config/config.local.yml an und trage dort nur ein, was anders sein soll.
 # ==========================================
 
 general:
@@ -31,7 +33,7 @@ lookup:
   country: ""                    # z.B. "DE": bei mehreren Ausgaben die aus diesem Land bevorzugen
 
 # Discogs wird zuerst gefragt, sobald ein Token gesetzt ist.
-# Token NICHT hier eintragen, sondern in config/config.local.yml (wird von Git ignoriert).
+# Token in config/config.local.yml eintragen (wird von Git ignoriert).
 discogs:
   token: ""
 

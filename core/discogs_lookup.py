@@ -1,7 +1,7 @@
 """Suche nach Label, Katalognummer und Genre bei Discogs (braucht ein persönliches Token)."""
 import re
 from core.renamer import clean_scene_string, is_various
-from core.web_query import get_json
+from core.web_query import get_json, log_hits
 
 SEARCH_URL = "https://api.discogs.com/database/search"
 RELEASE_URL = "https://api.discogs.com/releases/"
@@ -35,11 +35,14 @@ def find_options(tracks: list, source: str, token: str, country: str) -> dict:
     if first['barcode']:
         # Der Strichcode trifft die Ausgabe am genauesten
         results = _query(SEARCH_URL, {"type": "release", "barcode": first['barcode'], "per_page": 100}, token)["results"]
+        log_hits("Discogs-Strichcode", [r.get("title", "") for r in results])
     if not results:
         params = {"type": "release", "artist": artist, "release_title": first['album'], "per_page": 100}
         if source.upper() in FORMATS:
             params["format"] = FORMATS[source.upper()]
-        results = [r for r in _query(SEARCH_URL, params, token)["results"] if _matches(r, artist, first['album'])]
+        hits = _query(SEARCH_URL, params, token)["results"]
+        log_hits("Discogs-Suche", [r.get("title", "") for r in hits])
+        results = [r for r in hits if _matches(r, artist, first['album'])]
 
     # Ein Filter, der nichts übrig lässt, wird übersprungen
     results = [r for r in results if str(r.get("year", "")) == first['year']] or results

@@ -1,7 +1,7 @@
 import os
 import sys
 import argparse
-from core.config_loader import load_config, resolve_path
+from core.config_loader import BASE_DIR, LOCAL_CONFIG, load_config, resolve_path
 from core.logger import setup_logger
 from core.release_engine import process_music_release
 
@@ -62,6 +62,11 @@ def main():
     logger.info("[bold magenta]==========================================[/bold magenta]")
 
     config = load_config()
+    local_config = os.path.join(BASE_DIR, 'config', LOCAL_CONFIG)
+    if os.path.exists(local_config):
+        logger.info(f"Eigene Config geladen: {local_config}")
+    else:
+        logger.warning(f"Keine eigene Config gefunden, es gelten die Beispielwerte. Erwartet: {local_config}")
 
     # 3. Input-Pfad bestimmen (CLI hat Vorrang vor Config)
     input_path = os.path.abspath(args.input) if args.input else resolve_path(
