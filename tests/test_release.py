@@ -275,6 +275,13 @@ class ReleaseTest(unittest.TestCase):
         self.assertRegex(nfo, r'LABEL\.+: Lbl')
         self.assertRegex(nfo, r'CATALOG\.NR\.: N/A')
 
+    def test_lookup_prefers_matching_medium(self):
+        config_loader._config_cache['scene_rules'] = {'default_source': 'CD'}
+        releases = [{**self.mb_release('Lbl', 'CD1'), 'media': [{'format': 'CD'}]},
+                    {**self.mb_release('Lbl', 'LP1'), 'media': [{'format': '12" Vinyl'}]}]
+        nfo, _ = self.lookup({'return_value': {'releases': releases}})
+        self.assertRegex(nfo, r'CATALOG\.NR\.: CD1')
+
     def test_lookup_uses_tagged_release_id(self):
         nfo, query = self.lookup({'return_value': self.mb_release('Lbl', 'C1')}, musicbrainz_albumid='abc-123')
         self.assertTrue(query.call_args.args[0].endswith('/release/abc-123'))
@@ -283,6 +290,17 @@ class ReleaseTest(unittest.TestCase):
     def test_lookup_failure_does_not_stop_release(self):
         nfo, _ = self.lookup({'side_effect': metadata_lookup.requests.ConnectionError('offline')})
         self.assertRegex(nfo, r'LABEL\.+: N/A')
+
+    def test_query_retries_when_server_is_busy(self):
+        busy, ok = mock.Mock(status_code=503), mock.Mock(status_code=200)
+        ok.json.return_value = {'releases': []}
+        with mock.patch.object(metadata_lookup.time, 'sleep'), \
+                mock.patch.object(metadata_lookup.requests, 'get') as get:
+            get.side_effect = [busy, metadata_lookup.requests.ConnectionError('weg'), ok]
+            self.assertEqual(metadata_lookup._query('url', {}, ''), {'releases': []})
+            get.side_effect = [busy] * 4
+            with self.assertRaises(metadata_lookup.requests.RequestException):
+                metadata_lookup._query('url', {}, '')
 
     def test_lookup_not_used_when_disabled_or_tagged(self):
         _, query = self.lookup({'return_value': {}}, enabled=False)

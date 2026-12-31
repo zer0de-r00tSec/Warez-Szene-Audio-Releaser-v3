@@ -95,7 +95,9 @@ def process_music_release(source_dir: str, delete_source: bool = False, source_o
     # === NEU: Sampler (VA) Erkennung ===
     is_compilation = _prepare_tracks(parsed_tracks)
     _assign_filenames(parsed_tracks)
-    fill_label_and_catalog(parsed_tracks)
+    # Fertige Source (CLI-Override oder Config-Standard)
+    final_source = source_override.upper() if source_override else config.get('scene_rules', {}).get('default_source', 'WEB')
+    fill_label_and_catalog(parsed_tracks, final_source)
 
     if is_compilation:
         logger.info("[cyan]Sampler erkannt![/cyan]")
@@ -149,8 +151,6 @@ def process_music_release(source_dir: str, delete_source: bool = False, source_o
         # 7. NFO Bauen
         logger.info("[yellow]Schritt 6:[/yellow] Generiere NFO...")
         if config.get('meta_files', {}).get('generate_nfo', True):
-            # Wir ermitteln die fertige Source (CLI-Override oder Config-Standard)
-            final_source = source_override.upper() if source_override else config.get('scene_rules', {}).get('default_source', 'WEB')
             # Übergeben an create_nfo
             create_nfo(release_path, release_dir_name, parsed_tracks, final_source)
     except BaseException:
