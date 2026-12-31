@@ -1,6 +1,7 @@
 """Tests für den Release-Ablauf. Laufen offline mit künstlich erzeugten Audio-Dateien."""
 import contextlib
 import io
+import logging
 import os
 import re
 import struct
@@ -45,6 +46,9 @@ def make_flac(path, **tags):
 
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
+        # Simulierte Fehler sollen im Testlauf nicht wie echte aussehen
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.src = os.path.join(tmp.name, 'album')
@@ -404,14 +408,14 @@ class ReleaseTest(unittest.TestCase):
     def test_local_config_overrides_and_is_ignored_by_git(self):
         base = os.path.join(os.path.dirname(self.src), 'project')
         os.makedirs(os.path.join(base, 'config'))
-        for name, text in (('config.yml', 'discogs: {token: "", x: 1}\nftp: {port: 22}'),
+        for name, text in (('config.example.yml', 'discogs: {token: "", x: 1}\nftp: {port: 22}'),
                            ('config.local.yml', 'discogs: {token: abc}')):
             with open(os.path.join(base, 'config', name), 'w', encoding='utf-8') as f:
                 f.write(text)
         with mock.patch.object(config_loader, 'BASE_DIR', base), mock.patch.object(config_loader, '_config_cache', None):
             self.assertEqual(config_loader.load_config(), {'discogs': {'token': 'abc', 'x': 1}, 'ftp': {'port': 22}})
         with open(os.path.join(config_loader.BASE_DIR, '.gitignore'), encoding='utf-8') as f:
-            self.assertIn('/config/config.local.yml', f.read().splitlines())
+            self.assertIn('/config/*.yml', f.read().splitlines())
 
     def test_lookup_not_used_when_disabled_or_tagged(self):
         _, query = self.lookup({'return_value': {}}, enabled=False)
@@ -420,6 +424,18 @@ class ReleaseTest(unittest.TestCase):
         nfo, query = self.lookup({'return_value': {}}, label='Eigenes', catalognumber='E1', genre='Rock')
         query.assert_not_called()
         self.assertIn('Eigenes', nfo)
+
+    def test_lookup_reports_what_it_searches(self):
+        logging.disable(logging.NOTSET)
+        with self.assertLogs('Releaser', 'INFO') as log:
+            self.lookup({'return_value': {'releases': [self.mb_release('Lbl', 'C1', title='Anderes')]}})
+        text = '\n'.join(log.output)
+        self.assertIn("Artist 'X', Album 'Alb'", text)
+        self.assertIn("1 Treffer, z.B. 'Anderes'", text)
+        with self.assertLogs('Releaser', 'INFO') as log:
+            release_engine.shutil.rmtree(self.out)
+            self.lookup({'return_value': {}}, enabled=False)
+        self.assertIn('Nachschlagen ist aus', '\n'.join(log.output))
 
     # --- Start ---
     def test_works_from_other_directory(self):
@@ -444,7 +460,7 @@ class ReleaseTest(unittest.TestCase):
                 main.main()
 
     def test_announce_is_off_by_default(self):
-        with open(os.path.join(config_loader.BASE_DIR, 'config', 'config.yml'), encoding='utf-8') as f:
+        with open(os.path.join(config_loader.BASE_DIR, 'config', config_loader.EXAMPLE_CONFIG), encoding='utf-8') as f:
             self.assertFalse(yaml.safe_load(f)['announce']['global_enable'])
 
 

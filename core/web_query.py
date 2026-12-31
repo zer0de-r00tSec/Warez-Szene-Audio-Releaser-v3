@@ -1,6 +1,7 @@
 """Gemeinsame JSON-Abfragen für MusicBrainz und Discogs."""
 import time
 import requests
+from rich.markup import escape
 from core.logger import get_logger
 
 logger = get_logger()
@@ -9,6 +10,11 @@ MAX_TRIES = 10
 # Beide Dienste erlauben im Schnitt etwa eine Anfrage pro Sekunde
 MIN_INTERVAL = 1.1
 _last_request = {}
+
+def log_hits(search: str, titles: list):
+    """Zeigt, was der Dienst geliefert hat, noch bevor unpassende Treffer aussortiert werden."""
+    examples = ", ".join(f"'{escape(title)}'" for title in list(dict.fromkeys(titles))[:5])
+    logger.info(f"{search}: {len(titles)} Treffer" + (f", z.B. {examples}" if titles else ""))
 
 def get_json(service: str, url: str, params: dict, contact: str = "", headers: dict = None) -> dict:
     """

@@ -58,7 +58,7 @@ Say goodbye to manual renaming and tagging. **Fully automated. Zero bloat.**
 
 ## ⚙️ Configuration
 
-All settings are stored in `config/config.yml`. Open it and adjust your Group Name, FTP credentials, and Announce settings. Announcements are off by default (`announce.global_enable`). Relative paths are resolved from the project folder. 
+`config/config.example.yml` lists every setting with its default. Create `config/config.local.yml` and add only what you want to change, e.g. your Group Name. Announcements are off by default (`announce.global_enable`). Relative paths are resolved from the project folder. 
 
 Templates for your NFO and announce texts are located in the `templates/` directory. Feel free to customize your ASCII art!
 
@@ -72,7 +72,7 @@ Templates for your NFO and announce texts are located in the `templates/` direct
 * **Discogs** is asked first as soon as a token is set. Create a personal access token in your [Discogs developer settings](https://www.discogs.com/settings/developers).
 * **MusicBrainz** needs no key: set `musicbrainz.enabled` to `true` and enter a contact URL or email. With `-s CD` the disc is identified by its track lengths. It fills whatever Discogs left open.
 
-**Keep secrets out of Git:** put tokens, passwords and your email into `config/config.local.yml`. Git ignores this file, and its values override `config.yml`:
+**Keep secrets out of Git:** tokens, passwords and your email belong in `config/config.local.yml`. Git ignores this file, and its values override the example:
 
 ```yaml
 discogs:

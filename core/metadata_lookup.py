@@ -6,11 +6,12 @@ Reihenfolge bei MusicBrainz: 1. Album-ID aus den Tags, 2. CD-Erkennung über die
 3. Textsuche. Sie kommt zuletzt, weil MusicBrainz sie bei Last als Erstes abweist.
 """
 import requests
+from rich.markup import escape
 from core import discogs_lookup
 from core.config_loader import get_config
 from core.logger import get_logger
 from core.renamer import clean_scene_string, is_various
-from core.web_query import get_json
+from core.web_query import get_json, log_hits
 
 logger = get_logger()
 
@@ -51,6 +52,7 @@ def _find_by_disc(tracks: list, contact: str) -> list:
     # Das "+" trennt hier die Werte und darf nicht kodiert werden
     result = _query(f"{API_URL}discid/-?toc={toc}", {"cdstubs": "no", "inc": RELEASE_INFO}, contact)
     releases = result.get("releases", [])
+    log_hits("MusicBrainz-CD-Erkennung", [r.get("title", "") for r in releases])
 
     def lengths(points):
         # Der Vorlauf vor Track 1 fehlt nach dem Rippen, deshalb nur die Abstände vergleichen
@@ -70,6 +72,7 @@ def _find_by_text(tracks: list, contact: str) -> list:
     result = _query(API_URL + "release/",
                     {"query": f"release:{_phrase(album)} AND artist:{_phrase(artist)}", "limit": 100}, contact)
     matches = []
+    log_hits("MusicBrainz-Textsuche", [r.get("title", "") for r in result.get("releases", [])])
     for release in result.get("releases", []):
         credit = "".join(c.get("name", "") + c.get("joinphrase", "") for c in release.get("artist-credit", []))
         artist_ok = _same(credit, artist) or (is_various(credit) and is_various(artist))
@@ -181,6 +184,16 @@ def fill_missing_info(tracks: list, source: str):
     if musicbrainz.get('enabled', False):
         services.append(("MusicBrainz",
                          lambda: _musicbrainz_options(tracks, source, contact, country, _missing(tracks))))
+
+    if not _missing(tracks):
+        return
+    names = ', '.join(FIELDS[key] for key in _missing(tracks))
+    if not services:
+        logger.info(f"Ohne Angabe: {names}. Nachschlagen ist aus (kein Discogs-Token, MusicBrainz nicht aktiviert).")
+        return
+    logger.info(f"Suche {names} bei {' und '.join(service for service, _ in services)}: "
+                f"Artist '{escape(tracks[0]['release_artist'])}', Album '{escape(tracks[0]['album'])}', "
+                f"Jahr {tracks[0]['year']}, {len(tracks)} Tracks, Source {source}")
 
     for service, find in services:
         if not _missing(tracks):
