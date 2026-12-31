@@ -82,7 +82,7 @@ musicbrainz:
   contact: "you@example.com"
 ```
 
-You can also set the values yourself: `python main.py -i "./album" --label "My Label" --catalog "CAT 001" --genre "Rock"`.
+You can also set the values yourself: `python main.py -i "./album" --label "My Label" --catalog "CAT 001" --genre "Rock"`. If the lookup misses the right edition, point it there: `--discogs "https://www.discogs.com/release/123"` (needs a Discogs token).
 
 **SFV comment:** set `meta_files.sfv_comment`, or leave it empty for none.
 

@@ -2,6 +2,7 @@ import os
 import sys
 import argparse
 from core.config_loader import BASE_DIR, LOCAL_CONFIG, load_config, resolve_path
+from core.discogs_lookup import parse_release_id
 from core.logger import setup_logger
 from core.release_engine import process_music_release
 
@@ -41,6 +42,8 @@ def main():
 
     parser.add_argument("--label", type=str, help="Label von Hand angeben (geht vor Tags und MusicBrainz)")
     parser.add_argument("--catalog", type=str, help="Katalognummer von Hand angeben (nicht im Batch-Modus)")
+    parser.add_argument("--discogs", type=str, metavar="LINK",
+                        help="Discogs-Link oder Release-ID der genauen Ausgabe (nicht im Batch-Modus)")
     parser.add_argument("--genre", type=str, help="Genre von Hand angeben")
 
     parser.add_argument(
@@ -50,9 +53,14 @@ def main():
     )
 
     args = parser.parse_args()
-    if args.batch and args.catalog:
-        parser.error("--catalog gilt nur für ein einzelnes Album, nicht für --batch")
-    overrides = {"label": args.label, "catalog": args.catalog, "genre": args.genre}
+    if args.batch and (args.catalog or args.discogs):
+        parser.error("--catalog und --discogs gelten nur für ein einzelnes Album, nicht für --batch")
+    try:
+        discogs_id = parse_release_id(args.discogs) if args.discogs else None
+    except ValueError as e:
+        parser.error(f"--discogs: {e}")
+    overrides = {"label": args.label, "catalog": args.catalog, "genre": args.genre,
+                 "discogs_id": discogs_id}
 
     # 2. Logger und Config initialisieren
     logger = setup_logger(silent_cli=args.quiet)
@@ -62,6 +70,8 @@ def main():
     logger.info("[bold magenta]==========================================[/bold magenta]")
 
     config = load_config()
+    if discogs_id and not (config.get('discogs') or {}).get('token'):
+        logger.warning("--discogs braucht ein Discogs-Token in der Config und wird übersprungen.")
     local_config = os.path.join(BASE_DIR, 'config', LOCAL_CONFIG)
     if os.path.exists(local_config):
         logger.info(f"Eigene Config geladen: {local_config}")
