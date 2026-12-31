@@ -11,6 +11,7 @@ from core import discogs_lookup
 from core.config_loader import get_config
 from core.logger import get_logger
 from core.renamer import clean_scene_string, is_various
+from core.title_match import is_same_release, split_episode
 from core.web_query import get_json, log_hits
 
 logger = get_logger()
@@ -29,6 +30,9 @@ def _phrase(text: str) -> str:
 
 def _same(a: str, b: str) -> bool:
     return clean_scene_string(a).casefold() == clean_scene_string(b).casefold()
+
+def _credit(release: dict) -> str:
+    return "".join(c.get("name", "") + c.get("joinphrase", "") for c in release.get("artist-credit", []))
 
 def _disc_offsets(tracks: list) -> list:
     """
@@ -63,20 +67,28 @@ def _find_by_disc(tracks: list, contact: str) -> list:
                    for medium in release.get("media", []) for disc in medium.get("discs") or [])
 
     # Ähnliche Längen können Zufall sein: Titel oder die exakten Sektoren müssen stimmen
-    same_title = [r for r in releases if _same(r.get("title", ""), tracks[0]['album'])]
+    artist, album = tracks[0]['release_artist'], tracks[0]['album']
+    same_title = [r for r in releases if _same(r.get("title", ""), album)
+                  or is_same_release(r.get("title", ""), _credit(r), artist, album)]
     return [r for r in same_title if exact(r)] or same_title or [r for r in releases if exact(r)]
 
 def _find_by_text(tracks: list, contact: str) -> list:
     """Textsuche. Titel, Artist und Trackzahl müssen stimmen."""
     artist, album = tracks[0]['release_artist'], tracks[0]['album']
+    query = f"release:{_phrase(album)} AND artist:{_phrase(artist)}"
+    short_title, episode = split_episode(album)
+    if episode:
+        # Hörspiele: Folgennummer und Artist sind oft anders eingetragen
+        query = f"({query}) OR release:{_phrase(short_title)}"
     result = _query(API_URL + "release/",
-                    {"query": f"release:{_phrase(album)} AND artist:{_phrase(artist)}", "limit": 100}, contact)
+                    {"query": query, "limit": 100}, contact)
     matches = []
     log_hits("MusicBrainz-Textsuche", [r.get("title", "") for r in result.get("releases", [])])
     for release in result.get("releases", []):
-        credit = "".join(c.get("name", "") + c.get("joinphrase", "") for c in release.get("artist-credit", []))
+        credit, title = _credit(release), release.get("title", "")
         artist_ok = _same(credit, artist) or (is_various(credit) and is_various(artist))
-        if artist_ok and _same(release.get("title", ""), album) and release.get("track-count") == len(tracks):
+        title_ok = artist_ok and _same(title, album) or is_same_release(title, credit, artist, album)
+        if title_ok and release.get("track-count") == len(tracks):
             matches.append(release)
     return matches
 

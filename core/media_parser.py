@@ -48,6 +48,7 @@ def parse_audio_file(file_path: str) -> dict:
         "bit_depth": None,
         "musicbrainz_id": "",
         "barcode": "",
+        "discogs_id": "",
         "sample_rate": "Unknown",
         "format": ext.strip('.') # 'mp3' oder 'flac'
     }
@@ -75,6 +76,8 @@ def parse_audio_file(file_path: str) -> dict:
         data["label"] = _first_tag(audio, ("organization", "label", "publisher"), "N/A")
         data["catalog"] = _first_tag(audio, ("catalognumber", "labelno"), "N/A")
 
+        discogs_id = _first_tag(audio, ("discogs_release_id",), "")
+        data["discogs_id"] = discogs_id if discogs_id.isdecimal() else ""
         data["barcode"] = _first_tag(audio, ("barcode", "upc"), "")
         data["musicbrainz_id"] = _first_tag(audio, ("musicbrainz_albumid",), "")
 

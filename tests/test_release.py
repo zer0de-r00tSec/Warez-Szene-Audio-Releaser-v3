@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import main
 from core import config_loader, discogs_lookup, metadata_lookup, nfo_builder, release_engine, web_query
+from core.title_match import is_same_release
 from core.renamer import clean_scene_string, get_main_artist
 
 
@@ -397,6 +398,51 @@ class ReleaseTest(unittest.TestCase):
     def test_discogs_searches_by_barcode(self):
         _, query, _ = self.discogs([{'id': 1, 'title': 'x'}], {1: self.dc_release('Lbl', 'D1')}, barcode='0724')
         self.assertEqual(query.call_args_list[0].args[1]['barcode'], '0724')
+
+    def test_radio_play_is_found_without_episode_and_artist(self):
+        results = [{'id': 1, 'title': 'Enid Blyton - F\u00fcnf Freunde Und Die Spur Der Diebe'},
+                   {'id': 2, 'title': 'Enid Blyton - F\u00fcnf Freunde Und Die Spur Der Wölfe'}]
+        # Echte Angaben von discogs.com/release/38070366
+        details = {1: {'labels': [{'name': 'Europa', 'catno': '19958 44004 2'},
+                                  {'name': 'Sony Music', 'catno': '19958 44004 2'}],
+                       'genres': ['Non-Music', "Children's"], 'styles': ['Radioplay'], 'tracklist': []}}
+        nfo, query, _ = self.discogs(results, details, artist='F\u00fcnf Freunde',
+                                     album='Folge 172: und die Spur der Diebe')
+        self.assertEqual(query.call_args_list[1].args[1]['q'], 'F\u00fcnf Freunde und die Spur der Diebe')
+        self.assertRegex(nfo, r'LABEL\.+: Europa / Sony Music')
+        self.assertRegex(nfo, r'CATALOG\.NR\.: 19958 44004 2')
+        self.assertRegex(nfo, r'GENRE\.+: Radioplay')
+
+    def test_relaxed_match_rejects_wrong_releases(self):
+        tags = ('F\u00fcnf Freunde', 'Folge 172: und die Spur der Diebe')
+        for title, credit, expected in (
+                ('F\u00fcnf Freunde Und Die Spur Der Diebe', 'Enid Blyton', True),
+                ('F\u00fcnf Freunde (172) Und Die Spur Der Diebe', 'Enid Blyton', True),
+                ('Folge 172: Und Die Spur Der Diebe', 'F\u00fcnf Freunde', True),
+                ('F\u00fcnf Freunde Folge 17: Und Die Spur Der Diebe', 'Enid Blyton', False),
+                ('F\u00fcnf Freunde Und Die Spur Der Diebe 2', 'Enid Blyton', False),
+                ('Und Die Spur Der Diebe', 'Jemand Anders', False),
+                ('F\u00fcnf Freunde', 'Enid Blyton', False)):
+            with self.subTest(title=title):
+                self.assertEqual(is_same_release(title, credit, *tags), expected)
+        # Nur "Folge 3" als Album: ohne Nummer wäre jede Folge ein Treffer
+        self.assertFalse(is_same_release('X Folge 4', 'Y', 'X', 'Folge 3'))
+        self.assertFalse(is_same_release('X', 'Y', 'X', 'Folge 3'))
+        self.assertTrue(is_same_release('X Folge 3', 'Y', 'X', 'Folge 3'))
+
+    def test_discogs_link(self):
+        for text in ('38070366', 'https://www.discogs.com/release/38070366', 'r38070366',
+                     'https://www.discogs.com/de/release/38070366-Enid-Blyton-F%C3%BCnf-Freunde'):
+            self.assertEqual(discogs_lookup.parse_release_id(text), '38070366')
+        for text in ('https://www.discogs.com/master/123', 'https://example.com/release/1', 'abc'):
+            with self.assertRaises(ValueError):
+                discogs_lookup.parse_release_id(text)
+        config_loader._config_cache['discogs'] = {'token': 'geheim'}
+        make_mp3(self.path('1.mp3'), title='A', artist='X', album='Ganz anders')
+        with mock.patch.object(discogs_lookup, '_query', return_value=self.dc_release('Lbl', 'D1')) as query:
+            name, _ = self.run_release(overrides={'discogs_id': '5'})
+        query.assert_called_once_with(discogs_lookup.RELEASE_URL + '5', {}, 'geheim')
+        self.assertIn('D1', self.read(name, '.nfo'))
 
     def test_discogs_token_is_not_in_the_url(self):
         with mock.patch.object(web_query.requests, 'get') as get:
