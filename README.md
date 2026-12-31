@@ -1,12 +1,5 @@
-```text
-   ___  ___  ___  __  ____
-  / _ \/ _ \/ _ \/ /_/ __/__ ____
- / , _/ // / // / __/\ \/ -_) __/
-/_/|_|\___/\___/\__/___/\__/\__/
-  A U D I O   R E L E A S E R   v3
-```
-
 <div align="center">
+  <img src="assets/banner.svg" alt="R00tSec Audio Releaser v3" width="760" />
   <p><b>The ultimate, fully automated Scene-Release Generator for MP3 & FLAC.</b></p>
   <p>
     <img src="https://img.shields.io/badge/Python-3.9+-blue.svg" alt="Python 3.9+" />
