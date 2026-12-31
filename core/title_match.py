@@ -7,13 +7,19 @@ import re
 from core.renamer import to_ascii
 
 EPISODE = re.compile(r'\b(?:folge|episode|nr)\b[ .:_#-]*0*([0-9]+)', re.IGNORECASE)
+# "172/und die Spur der Diebe", aber nicht "1989: ..." oder "99 Luftballons"
+LEADING_NUMBER = re.compile(r'^\s*0*([0-9]{1,3})\s*[:/_.-]')
 
 def _words(text: str) -> list:
     return re.findall(r'[a-z0-9]+', to_ascii(text).lower())
 
+def _contains(words: list, part: list) -> bool:
+    """Kommt part als zusammenhängende Wortfolge vor? "Fünf Freunde, Enid Blyton" enthält "Enid Blyton"."""
+    return bool(part) and any(words[i:i + len(part)] == part for i in range(len(words)))
+
 def split_episode(album: str) -> tuple:
     """"Folge 172: und die Spur der Diebe" -> ("und die Spur der Diebe", "172")"""
-    match = EPISODE.search(album)
+    match = EPISODE.search(album) or LEADING_NUMBER.search(album)
     if not match:
         return album, ""
     rest = (album[:match.start()] + " " + album[match.end():]).strip(" .:,;_-/()[]")
@@ -39,6 +45,13 @@ def is_same_release(title: str, credit: str, artist: str, album: str) -> bool:
         found_words = [w for w in found_words if w.lstrip('0') != episode]
     if not wanted_words:
         return False
-    if found_words == artist_words + wanted_words:
-        return True
-    return found_words == wanted_words and _words(credit) == artist_words
+    if len(wanted_words) > len(artist_words) and wanted_words[:len(artist_words)] == artist_words:
+        # Artist steht schon im Album-Tag: "Fünf Freunde - Folge 172: ..."
+        wanted_words = wanted_words[len(artist_words):]
+    if found_words[-len(wanted_words):] != wanted_words:
+        return False
+    prefix = found_words[:-len(wanted_words)]
+    if prefix:
+        return _contains(artist_words, prefix)
+    credit_words = _words(credit)
+    return _contains(artist_words, credit_words) or _contains(credit_words, artist_words)

@@ -49,6 +49,7 @@ def parse_audio_file(file_path: str) -> dict:
         "musicbrainz_id": "",
         "barcode": "",
         "discogs_id": "",
+        "missing_tags": [],
         "sample_rate": "Unknown",
         "format": ext.strip('.') # 'mp3' oder 'flac'
     }
@@ -66,6 +67,10 @@ def parse_audio_file(file_path: str) -> dict:
         data["length"] = audio.info.length  # ungerundet, für die CD-Erkennung
         data["sample_rate"] = f"{audio.info.sample_rate / 1000:g} kHz"
         data["bitrate_kbps"] = audio.info.bitrate / 1000
+
+        data["missing_tags"] = [name for name, keys in (
+            ("Titel", ("title",)), ("Artist", ("artist",)), ("Album", ("album",)),
+            ("Jahr", ("date", "year")), ("Tracknummer", ("tracknumber",))) if not _first_tag(audio, keys, "")]
 
         data["title"] = _first_tag(audio, ("title",), data["title"])
         data["artist"] = _first_tag(audio, ("artist",), data["artist"])

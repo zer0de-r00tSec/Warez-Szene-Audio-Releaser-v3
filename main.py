@@ -46,6 +46,9 @@ def main():
                         help="Discogs-Link oder Release-ID der genauen Ausgabe (nicht im Batch-Modus)")
     parser.add_argument("--genre", type=str, help="Genre von Hand angeben")
 
+    parser.add_argument("-c", "--check", action="store_true",
+                        help="Nur prüfen: Tags und Online-Suche anzeigen, ohne etwas anzulegen oder zu löschen")
+
     parser.add_argument(
         "-q", "--quiet",
         action="store_true",
@@ -120,7 +123,7 @@ def main():
         for directory in album_dirs:
             try:
                 process_music_release(directory, delete_source=args.delete, source_override=args.source,
-                                      overrides=overrides)
+                                      overrides=overrides, check_only=args.check)
                 success_count += 1
             except Exception as e:
                 logger.error(f"Fehler bei Batch-Release '{os.path.basename(directory)}': {e}")
@@ -133,7 +136,7 @@ def main():
         logger.info("Starte Standard-Modus (Einzelnes Release).")
         try:
             process_music_release(input_path, delete_source=args.delete, source_override=args.source,
-                                  overrides=overrides)
+                                  overrides=overrides, check_only=args.check)
         except Exception as e:
             logger.error(f"Kritischer Fehler bei Release-Verarbeitung: {e}")
             sys.exit(1)
