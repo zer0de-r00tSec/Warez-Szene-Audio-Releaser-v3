@@ -3,6 +3,16 @@ import unicodedata
 from anyascii import anyascii
 from core.config_loader import get_config
 
+UMLAUTS = {'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss', 'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue'}
+
+def to_ascii(text: str) -> str:
+    """Schreibt Text in ASCII um, lässt Leer- und Satzzeichen aber stehen (für NFO und Playlist)."""
+    text = unicodedata.normalize('NFC', str(text))
+    for old, new in UMLAUTS.items():
+        text = text.replace(old, new)
+    # Zeilenumbrüche oder Tabs aus Tags würden das Layout zerreißen
+    return ' '.join(anyascii(text).split())
+
 def clean_scene_string(text: str) -> str:
     """
     Bereinigt einen String streng nach Scene-Rules:
@@ -20,8 +30,7 @@ def clean_scene_string(text: str) -> str:
     # 1. Deutsche Umlaute und Sonderzeichen (falls in config aktiviert)
     if config.get('scene_rules', {}).get('replace_umlauts', True):
         replacements = {
-            'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss',
-            'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue', 
+            **UMLAUTS,
             '&': 'and', '+': 'and'
         }
         for old, new in replacements.items():

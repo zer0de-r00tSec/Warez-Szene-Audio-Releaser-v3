@@ -16,7 +16,7 @@ from mutagen.flac import FLAC
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import main
-from core import config_loader, release_engine
+from core import config_loader, metadata_lookup, nfo_builder, release_engine
 from core.renamer import clean_scene_string, get_main_artist
 
 
@@ -189,6 +189,108 @@ class ReleaseTest(unittest.TestCase):
         nfo = self.read(self.run_release()[0], '.nfo')
         self.assertIn('MeinLabel', nfo)
         self.assertIn('CAT1', nfo)
+
+    # --- NFO ---
+    def use_template(self, raw):
+        path = os.path.join(os.path.dirname(self.src), 'template.nfo')
+        with open(path, 'wb') as f:
+            f.write(raw)
+        config_loader._config_cache['meta_files'] = {'nfo_template_path': path}
+
+    def read_bytes(self, name):
+        with open(os.path.join(self.out, name, name + '.nfo'), 'rb') as f:
+            return f.read()
+
+    def test_nfo_and_playlist_are_transliterated(self):
+        make_flac(self.path('1.flac'), title='Süß & é', artist='Fünf Freunde', album='Größe', tracknumber='1')
+        name, _ = self.run_release()
+        for ext in ('.nfo', '.m3u'):
+            self.assertIn('Fuenf Freunde - Suess & e', self.read(name, ext))
+        self.assertIn('Groesse', self.read(name, '.nfo'))
+
+    def test_real_bitrate_and_sample_rate(self):
+        make_flac(self.path('1.flac'), title='A', artist='X', album='Y')
+        nfo = self.read(self.run_release()[0], '.nfo')
+        self.assertRegex(nfo, r'BITRATE\.+: 16 bit / [0-9]+ kbps \(Lossless\)')
+        self.assertIn(': 44.1 kHz', nfo)
+
+    def test_bitrate_is_weighted_average(self):
+        tracks = [{'duration_sec': 300, 'bitrate_kbps': 900, 'bit_depth': 24},
+                  {'duration_sec': 100, 'bitrate_kbps': 500, 'bit_depth': 16}]
+        self.assertEqual(nfo_builder._format_bitrate(tracks), '16/24 bit / 800 kbps (Lossless)')
+        self.assertEqual(nfo_builder._format_bitrate([{'duration_sec': 0, 'bitrate_kbps': 320, 'bit_depth': None}]),
+                         '320 kbps')
+
+    def test_template_art_is_copied_exactly(self):
+        art = '  \u2591\u2592\u2593\u2588  {x} {} }{  /\\  %s  \n\n   \u2554\u2550\u2557   \n'
+        make_mp3(self.path('1.mp3'), title='A', artist='X', album='Y')
+        for encoding in ('utf-8', 'cp437'):
+            for newline in ('\n', '\r\n'):
+                with self.subTest(encoding=encoding, newline=newline):
+                    self.use_template(art.replace('\n', newline).encode(encoding))
+                    name, _ = self.run_release()
+                    self.assertEqual(self.read_bytes(name), art.replace('\n', '\r\n').encode('cp437'))
+                    release_engine.shutil.rmtree(os.path.join(self.out, name))
+
+    def test_frame_stays_aligned(self):
+        make_mp3(self.path('1.mp3'), title='Kurz', artist='X', album='Y', tracknumber='1')
+        make_mp3(self.path('2.mp3'), title='{artist} ' + 'lang ' * 30, artist='X', album='Y', tracknumber='2')
+        self.use_template('|{artist:40}|\n|{album:^40}|\n|{tracklist_formatted:40}|'.encode())
+        lines = self.read_bytes(self.run_release()[0]).decode('ascii').split('\r\n')
+        self.assertEqual([len(l) for l in lines], [42] * 4)
+        self.assertTrue(all(l.endswith('[00:01]|') for l in lines[2:]), lines)
+        self.assertIn('{artist}', lines[3])
+
+    def test_times_line_up_without_fixed_width(self):
+        make_mp3(self.path('1.mp3'), title='Kurz', artist='X', album='Y', tracknumber='1')
+        make_mp3(self.path('2.mp3'), title='lang ' * 20, artist='X', album='Y', tracknumber='2')
+        lines = [l for l in self.read(self.run_release()[0], '.nfo').splitlines() if l.endswith('[00:01]')]
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(len({len(l) for l in lines}), 1)
+
+    # --- MusicBrainz ---
+    @staticmethod
+    def mb_release(label, catalog, title='Alb', artist='X', count=1, date='2001-05-01'):
+        return {'title': title, 'track-count': count, 'date': date, 'artist-credit': [{'name': artist}],
+                'label-info': [{'catalog-number': catalog, 'label': {'name': label}}]}
+
+    def lookup(self, answer, enabled=True, **tags):
+        """Release mit simulierter API-Antwort. Gibt (NFO-Text, Mock) zurück."""
+        make_flac(self.path('1.flac'), **{'title': 'A', 'artist': 'X', 'album': 'Alb', 'date': '2001', **tags})
+        config_loader._config_cache['musicbrainz'] = {'enabled': enabled}
+        with mock.patch.object(metadata_lookup, '_query', **answer) as query:
+            name, _ = self.run_release()
+        return self.read(name, '.nfo'), query
+
+    def test_lookup_fills_missing_values(self):
+        releases = [self.mb_release('Lbl', 'C1'), self.mb_release('Lbl', 'C1'),
+                    self.mb_release('Falsch', 'F1', count=9), self.mb_release('Falsch', 'F2', artist='Z'),
+                    self.mb_release('Falsch', 'F3', date='1999')]
+        nfo, _ = self.lookup({'return_value': {'releases': releases}})
+        self.assertRegex(nfo, r'LABEL\.+: Lbl')
+        self.assertRegex(nfo, r'CATALOG\.NR\.: C1')
+
+    def test_lookup_keeps_na_when_ambiguous(self):
+        nfo, _ = self.lookup({'return_value': {'releases': [self.mb_release('Lbl', 'C1'), self.mb_release('Lbl', 'C2')]}})
+        self.assertRegex(nfo, r'LABEL\.+: Lbl')
+        self.assertRegex(nfo, r'CATALOG\.NR\.: N/A')
+
+    def test_lookup_uses_tagged_release_id(self):
+        nfo, query = self.lookup({'return_value': self.mb_release('Lbl', 'C1')}, musicbrainz_albumid='abc-123')
+        self.assertTrue(query.call_args.args[0].endswith('/release/abc-123'))
+        self.assertIn('C1', nfo)
+
+    def test_lookup_failure_does_not_stop_release(self):
+        nfo, _ = self.lookup({'side_effect': metadata_lookup.requests.ConnectionError('offline')})
+        self.assertRegex(nfo, r'LABEL\.+: N/A')
+
+    def test_lookup_not_used_when_disabled_or_tagged(self):
+        _, query = self.lookup({'return_value': {}}, enabled=False)
+        query.assert_not_called()
+        release_engine.shutil.rmtree(self.out)
+        nfo, query = self.lookup({'return_value': {}}, label='Eigenes', catalognumber='E1')
+        query.assert_not_called()
+        self.assertIn('Eigenes', nfo)
 
     # --- Start ---
     def test_works_from_other_directory(self):

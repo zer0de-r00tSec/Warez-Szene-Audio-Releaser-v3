@@ -5,6 +5,7 @@ from core.config_loader import get_config, resolve_path
 from core.media_parser import parse_audio_file
 from core.renamer import generate_scene_names, get_main_artist, is_various
 from core.sfv_hasher import create_sfv, calculate_crc32
+from core.metadata_lookup import fill_label_and_catalog
 from core.playlist_maker import generate_playlists
 from core.nfo_builder import create_nfo
 from core.ftp_handler import upload_release
@@ -94,6 +95,7 @@ def process_music_release(source_dir: str, delete_source: bool = False, source_o
     # === NEU: Sampler (VA) Erkennung ===
     is_compilation = _prepare_tracks(parsed_tracks)
     _assign_filenames(parsed_tracks)
+    fill_label_and_catalog(parsed_tracks)
 
     if is_compilation:
         logger.info("[cyan]Sampler erkannt![/cyan]")

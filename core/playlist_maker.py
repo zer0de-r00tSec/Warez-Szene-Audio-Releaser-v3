@@ -1,6 +1,7 @@
 import os
 from core.logger import get_logger
 from core.config_loader import get_config
+from core.renamer import to_ascii
 
 logger = get_logger()
 
@@ -27,8 +28,8 @@ def generate_playlists(release_dir: str, parsed_tracks: list, release_name: str)
                 for track in parsed_tracks:
                     # Die Track-Länge in Sekunden, Artist und Titel
                     duration = track.get('duration_sec', -1)
-                    artist = track.get('artist', 'Unknown')
-                    title = track.get('title', 'Unknown')
+                    artist = to_ascii(track.get('artist', 'Unknown'))
+                    title = to_ascii(track.get('title', 'Unknown'))
                     
                     # WICHTIG: Wir nutzen 'new_filename' (den Scene-konformen Namen),
                     # da die Dateien bereits umbenannt im Ordner liegen!
@@ -55,8 +56,8 @@ def generate_playlists(release_dir: str, parsed_tracks: list, release_name: str)
                 # PLS zählt 1-basiert hoch
                 for idx, track in enumerate(parsed_tracks, 1):
                     filename = track.get('new_filename', track['filename'])
-                    artist = track.get('artist', 'Unknown')
-                    title = track.get('title', 'Unknown')
+                    artist = to_ascii(track.get('artist', 'Unknown'))
+                    title = to_ascii(track.get('title', 'Unknown'))
                     duration = track.get('duration_sec', -1)
                     
                     pls.write(f"File{idx}={filename}\n")

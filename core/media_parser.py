@@ -43,7 +43,9 @@ def parse_audio_file(file_path: str) -> dict:
         "label": "N/A",
         "catalog": "N/A",
         "duration_sec": 0,
-        "bitrate": "Unknown",
+        "bitrate_kbps": 0,
+        "bit_depth": None,
+        "musicbrainz_id": "",
         "sample_rate": "Unknown",
         "format": ext.strip('.') # 'mp3' oder 'flac'
     }
@@ -51,15 +53,15 @@ def parse_audio_file(file_path: str) -> dict:
     try:
         if ext == ".mp3":
             audio = MP3(file_path, ID3=EasyID3)
-            data["bitrate"] = f"{round(audio.info.bitrate / 1000)}kbps"
         elif ext == ".flac":
             audio = FLAC(file_path)
-            data["bitrate"] = "Lossless"
+            data["bit_depth"] = audio.info.bits_per_sample
         else:
             raise ValueError(f"Nicht unterstütztes Audio-Format: {ext}")
 
         data["duration_sec"] = int(audio.info.length)
-        data["sample_rate"] = f"{audio.info.sample_rate}Hz"
+        data["sample_rate"] = f"{audio.info.sample_rate / 1000:g} kHz"
+        data["bitrate_kbps"] = audio.info.bitrate / 1000
 
         data["title"] = _first_tag(audio, ("title",), data["title"])
         data["artist"] = _first_tag(audio, ("artist",), data["artist"])
@@ -69,6 +71,8 @@ def parse_audio_file(file_path: str) -> dict:
         # MP3: TPUB = "organization". Bei FLAC ist je nach Ripper auch "label" oder "publisher" üblich.
         data["label"] = _first_tag(audio, ("organization", "label", "publisher"), "N/A")
         data["catalog"] = _first_tag(audio, ("catalognumber", "labelno"), "N/A")
+
+        data["musicbrainz_id"] = _first_tag(audio, ("musicbrainz_albumid",), "")
 
         # Nur das Jahr (YYYY), auch bei Schreibweisen wie "01.02.2001"
         year = re.search(r'[0-9]{4}', _first_tag(audio, ("date", "year"), ""))

@@ -1,9 +1,9 @@
 <div align="center">
   <pre>
-   ___  ___  ___  _   ____         
-  / _ \/ _ \/ _ \| |_/ / __/___  __
- / , _/ // / // / __/ _\ \/ -_)/ _/
-/_/|_|\___/\___/\__/_/___/\__/\__/ 
+   ___  ___  ___  __  ____
+  / _ \/ _ \/ _ \/ /_/ __/__ ____
+ / , _/ // / // / __/\ \/ -_) __/
+/_/|_|\___/\___/\__/___/\__/\__/
   A U D I O   R E L E A S E R   v3
   </pre>
   <p><b>The ultimate, fully automated Scene-Release Generator for MP3 & FLAC.</b></p>
@@ -60,6 +60,13 @@ Say goodbye to manual renaming and tagging. **Fully automated. Zero bloat.**
 All settings are stored in `config/config.yml`. Open it and adjust your Group Name, FTP credentials, and Announce settings. Announcements are off by default (`announce.global_enable`). Relative paths are resolved from the project folder. 
 
 Templates for your NFO and announce texts are located in the `templates/` directory. Feel free to customize your ASCII art!
+
+**NFO templates** are copied character by character: spaces and `{ }` in the artwork stay untouched, only known placeholders are replaced. Templates may be saved as UTF-8 or CP437; the NFO is written as `meta_files.nfo_encoding` (default `cp437`). Tag values are transliterated to ASCII.
+
+* `{artist:30}` pads or cuts the value to exactly 30 characters, so a right-hand border stays in line. `{artist:>30}` aligns right, `{artist:^30}` centers.
+* `{tracklist_formatted:60}` builds every track line exactly 60 characters wide. Text before and after it on the same line is repeated for every track, e.g. `║{tracklist_formatted:60}║`.
+
+**Label and catalog number** can be looked up on MusicBrainz when the tags are missing: set `musicbrainz.enabled` to `true` and enter a contact URL or email in `musicbrainz.contact`. Existing tags always win, and ambiguous results stay `N/A`.
 
 ---
 
