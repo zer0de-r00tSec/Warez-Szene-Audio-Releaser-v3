@@ -39,6 +39,10 @@ def main():
         default=None
     )
 
+    parser.add_argument("--label", type=str, help="Label von Hand angeben (geht vor Tags und MusicBrainz)")
+    parser.add_argument("--catalog", type=str, help="Katalognummer von Hand angeben (nicht im Batch-Modus)")
+    parser.add_argument("--genre", type=str, help="Genre von Hand angeben")
+
     parser.add_argument(
         "-q", "--quiet",
         action="store_true",
@@ -46,6 +50,9 @@ def main():
     )
 
     args = parser.parse_args()
+    if args.batch and args.catalog:
+        parser.error("--catalog gilt nur für ein einzelnes Album, nicht für --batch")
+    overrides = {"label": args.label, "catalog": args.catalog, "genre": args.genre}
 
     # 2. Logger und Config initialisieren
     logger = setup_logger(silent_cli=args.quiet)
@@ -97,7 +104,8 @@ def main():
         success_count = 0
         for directory in album_dirs:
             try:
-                process_music_release(directory, delete_source=args.delete, source_override=args.source)
+                process_music_release(directory, delete_source=args.delete, source_override=args.source,
+                                      overrides=overrides)
                 success_count += 1
             except Exception as e:
                 logger.error(f"Fehler bei Batch-Release '{os.path.basename(directory)}': {e}")
@@ -109,7 +117,8 @@ def main():
     else:
         logger.info("Starte Standard-Modus (Einzelnes Release).")
         try:
-            process_music_release(input_path, delete_source=args.delete, source_override=args.source)
+            process_music_release(input_path, delete_source=args.delete, source_override=args.source,
+                                  overrides=overrides)
         except Exception as e:
             logger.error(f"Kritischer Fehler bei Release-Verarbeitung: {e}")
             sys.exit(1)

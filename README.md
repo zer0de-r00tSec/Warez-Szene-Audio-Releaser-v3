@@ -1,11 +1,12 @@
-<div align="center">
-  <pre>
-   ___  ___  ___  _    __  __         
-  / _ \/ _ \/ _ \| |_/ / __/___  __
- / , _/ // / // / __/ _\ \/ -_)/ _/
-/_/|_|\___/\___/\__/_/___/\__/\__/ 
+```text
+   ___  ___  ___  __  ____
+  / _ \/ _ \/ _ \/ /_/ __/__ ____
+ / , _/ // / // / __/\ \/ -_) __/
+/_/|_|\___/\___/\__/___/\__/\__/
   A U D I O   R E L E A S E R   v3
-  </pre>
+```
+
+<div align="center">
   <p><b>The ultimate, fully automated Scene-Release Generator for MP3 & FLAC.</b></p>
   <p>
     <img src="https://img.shields.io/badge/Python-3.9+-blue.svg" alt="Python 3.9+" />
@@ -66,7 +67,24 @@ Templates for your NFO and announce texts are located in the `templates/` direct
 * `{artist:30}` pads or cuts the value to exactly 30 characters, so a right-hand border stays in line. `{artist:>30}` aligns right, `{artist:^30}` centers.
 * `{tracklist_formatted:60}` builds every track line exactly 60 characters wide. Text before and after it on the same line is repeated for every track, e.g. `║{tracklist_formatted:60}║`.
 
-**Label and catalog number** can be looked up on MusicBrainz when the tags are missing: set `musicbrainz.enabled` to `true` and enter a contact URL or email in `musicbrainz.contact`. Existing tags always win, and ambiguous results stay `N/A`.
+**Label, catalog number and genre** can be looked up online when the tags are missing. Existing tags always win, and ambiguous results stay `N/A`. `lookup.country` (e.g. `DE`) prefers releases from one country.
+
+* **Discogs** is asked first as soon as a token is set. Create a personal access token in your [Discogs developer settings](https://www.discogs.com/settings/developers).
+* **MusicBrainz** needs no key: set `musicbrainz.enabled` to `true` and enter a contact URL or email. With `-s CD` the disc is identified by its track lengths. It fills whatever Discogs left open.
+
+**Keep secrets out of Git:** put tokens, passwords and your email into `config/config.local.yml`. Git ignores this file, and its values override `config.yml`:
+
+```yaml
+discogs:
+  token: "YOUR_TOKEN"
+musicbrainz:
+  enabled: true
+  contact: "you@example.com"
+```
+
+You can also set the values yourself: `python main.py -i "./album" --label "My Label" --catalog "CAT 001" --genre "Rock"`.
+
+**SFV comment:** set `meta_files.sfv_comment`, or leave it empty for none.
 
 ---
 

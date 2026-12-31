@@ -3,3 +3,4 @@ __pycache__/
 releaser.log
 /release/
 /source_files/
+/config/config.local.yml

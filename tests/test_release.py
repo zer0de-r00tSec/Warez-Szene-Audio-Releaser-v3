@@ -16,7 +16,7 @@ from mutagen.flac import FLAC
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import main
-from core import config_loader, metadata_lookup, nfo_builder, release_engine
+from core import config_loader, discogs_lookup, metadata_lookup, nfo_builder, release_engine, web_query
 from core.renamer import clean_scene_string, get_main_artist
 
 
@@ -291,22 +291,133 @@ class ReleaseTest(unittest.TestCase):
         nfo, _ = self.lookup({'side_effect': metadata_lookup.requests.ConnectionError('offline')})
         self.assertRegex(nfo, r'LABEL\.+: N/A')
 
+    def test_cd_is_found_by_track_lengths(self):
+        config_loader._config_cache['scene_rules'] = {'default_source': 'CD'}
+        # Der Test-Track ist exakt 10 s lang: 750 Sektoren ab 150
+        exact = {'media': [{'format': 'CD', 'discs': [{'offsets': [150], 'sectors': 900}]}]}
+        near = {'media': [{'format': 'CD', 'discs': [{'offsets': [150], 'sectors': 905}]}]}
+        genres = {'release-group': {'genres': [{'name': 'pop', 'count': 1}, {'name': 'hip hop', 'count': 5}]}}
+        releases = [{**self.mb_release('Lbl', 'NAH'), **near}, {**self.mb_release('Lbl', 'EXAKT'), **exact, **genres}]
+        nfo, query = self.lookup({'return_value': {'releases': releases}}, tracknumber='1')
+        self.assertTrue(query.call_args.args[0].endswith('discid/-?toc=1+1+900+150'))
+        query.assert_called_once()
+        self.assertRegex(nfo, r'CATALOG\.NR\.: EXAKT')
+        self.assertRegex(nfo, r'GENRE\.+: Hip Hop')
+
+    def test_foreign_disc_with_similar_lengths_is_ignored(self):
+        config_loader._config_cache['scene_rules'] = {'default_source': 'CD'}
+        answers = [{'releases': [self.mb_release('Falsch', 'F1', title='Anderes')]}, {'releases': []}]
+        nfo, query = self.lookup({'side_effect': answers}, tracknumber='1')
+        self.assertEqual(query.call_count, 2)
+        self.assertRegex(nfo, r'LABEL\.+: N/A')
+
+    def test_genre_is_fetched_after_text_search(self):
+        release = {**self.mb_release('Lbl', 'C1'), 'release-group': {'id': 'rg1'}}
+        nfo, _ = self.lookup({'side_effect': [{'releases': [release]}, {'genres': [{'name': 'rock', 'count': 2}]}]})
+        self.assertRegex(nfo, r'GENRE\.+: Rock')
+
+    def test_country_is_preferred(self):
+        releases = [{'country': 'DE', 'id': 1}, {'country': 'US', 'id': 2}]
+        self.assertEqual(metadata_lookup._narrow(releases, 'CD', '2001', 'US'), releases[1:])
+        self.assertEqual(metadata_lookup._narrow(releases, 'CD', '2001', 'FR'), releases)
+
+    def test_manual_values_win(self):
+        make_flac(self.path('1.flac'), title='A', artist='X', album='Alb', label='Tag')
+        name, _ = self.run_release(overrides={'label': 'Hand', 'catalog': 'H1', 'genre': None})
+        nfo = self.read(name, '.nfo')
+        self.assertRegex(nfo, r'LABEL\.+: Hand')
+        self.assertRegex(nfo, r'CATALOG\.NR\.: H1')
+
+    def test_sfv_comment_comes_from_config(self):
+        make_mp3(self.path('1.mp3'), title='A', artist='X', album='Y')
+        for comment, expected in (('', []), ('Gr\u00fc\u00dfe', ['; Gruesse']), (None, [])):
+            config_loader._config_cache['meta_files'] = {'sfv_comment': comment}
+            name, _ = self.run_release()
+            lines = self.read(name, '.sfv').splitlines()
+            self.assertEqual([l for l in lines if l.startswith(';')], expected)
+            release_engine.shutil.rmtree(self.out)
+
     def test_query_retries_when_server_is_busy(self):
-        busy, ok = mock.Mock(status_code=503), mock.Mock(status_code=200)
+        busy, ok = mock.Mock(status_code=503, headers={'Retry-After': '1'}), mock.Mock(status_code=200)
         ok.json.return_value = {'releases': []}
-        with mock.patch.object(metadata_lookup.time, 'sleep'), \
-                mock.patch.object(metadata_lookup.requests, 'get') as get:
-            get.side_effect = [busy, metadata_lookup.requests.ConnectionError('weg'), ok]
-            self.assertEqual(metadata_lookup._query('url', {}, ''), {'releases': []})
-            get.side_effect = [busy] * 4
-            with self.assertRaises(metadata_lookup.requests.RequestException):
-                metadata_lookup._query('url', {}, '')
+        with mock.patch.object(web_query.time, 'sleep'), mock.patch.object(web_query.requests, 'get') as get:
+            get.side_effect = [busy, web_query.requests.ConnectionError('weg'), ok]
+            self.assertEqual(web_query.get_json('Test', 'url', {}), {'releases': []})
+            get.side_effect = [busy] * web_query.MAX_TRIES
+            with self.assertRaises(web_query.requests.RequestException):
+                web_query.get_json('Test', 'url', {})
+
+    # --- Discogs ---
+    def discogs(self, results, details=None, mb=None, **tags):
+        """Release mit simulierter Discogs-Antwort. Gibt (NFO-Text, Discogs-Mock, MusicBrainz-Mock) zurück."""
+        config_loader._config_cache['discogs'] = {'token': 'geheim'}
+
+        def answer(url, _params, _token):
+            if url == discogs_lookup.SEARCH_URL:
+                if isinstance(results, Exception):
+                    raise results
+                return {'results': results}
+            return details[int(url.rsplit('/', 1)[1])]
+
+        with mock.patch.object(discogs_lookup, '_query', side_effect=answer) as query:
+            nfo, mb_query = self.lookup({'return_value': {'releases': mb or []}}, **tags)
+        return nfo, query, mb_query
+
+    @staticmethod
+    def dc_release(label, catno, count=1):
+        return {'labels': [{'name': label, 'catno': catno}], 'genres': ['Rock', 'Pop'],
+                'tracklist': [{'type_': 'heading'}] + [{'type_': 'track'}] * count}
+
+    def test_discogs_fills_everything_without_musicbrainz(self):
+        results = [{'id': 1, 'title': 'X (2) - Alb', 'year': '2001'}, {'id': 2, 'title': 'X - Alb', 'year': '2001'},
+                   {'id': 3, 'title': 'X - Alb Remixes', 'year': '2001'}, {'id': 4, 'title': 'X - Alb', 'year': '1990'}]
+        details = {1: self.dc_release('Lbl (3)', 'D1'), 2: self.dc_release('Falsch', 'F1', count=9)}
+        nfo, _, mb_query = self.discogs(results, details)
+        self.assertRegex(nfo, r'LABEL\.+: Lbl\r?\n')
+        self.assertRegex(nfo, r'CATALOG\.NR\.: D1')
+        self.assertRegex(nfo, r'GENRE\.+: Rock')
+        mb_query.assert_not_called()
+
+    def test_musicbrainz_fills_what_discogs_left_open(self):
+        results = [{'id': 1, 'title': 'X - Alb'}, {'id': 2, 'title': 'X - Alb'}]
+        details = {1: self.dc_release('Lbl', 'D1'), 2: self.dc_release('Lbl', 'D2')}
+        nfo, _, _ = self.discogs(results, details, mb=[self.mb_release('Anders', 'D2')])
+        self.assertRegex(nfo, r'LABEL\.+: Lbl')
+        self.assertRegex(nfo, r'CATALOG\.NR\.: D2')
+
+    def test_invalid_discogs_token_falls_back_to_musicbrainz(self):
+        error = web_query.requests.HTTPError('401', response=mock.Mock(status_code=401))
+        nfo, _, _ = self.discogs(error, mb=[self.mb_release('Lbl', 'C1')])
+        self.assertRegex(nfo, r'LABEL\.+: Lbl')
+
+    def test_discogs_searches_by_barcode(self):
+        _, query, _ = self.discogs([{'id': 1, 'title': 'x'}], {1: self.dc_release('Lbl', 'D1')}, barcode='0724')
+        self.assertEqual(query.call_args_list[0].args[1]['barcode'], '0724')
+
+    def test_discogs_token_is_not_in_the_url(self):
+        with mock.patch.object(web_query.requests, 'get') as get:
+            get.return_value.status_code = 200
+            discogs_lookup._query('https://example.invalid', {'a': 'b'}, 'geheim')
+        self.assertNotIn('geheim', str(get.call_args.args) + str(get.call_args.kwargs['params']))
+        self.assertEqual(get.call_args.kwargs['headers']['Authorization'], 'Discogs token=geheim')
+
+    def test_local_config_overrides_and_is_ignored_by_git(self):
+        base = os.path.join(os.path.dirname(self.src), 'project')
+        os.makedirs(os.path.join(base, 'config'))
+        for name, text in (('config.yml', 'discogs: {token: "", x: 1}\nftp: {port: 22}'),
+                           ('config.local.yml', 'discogs: {token: abc}')):
+            with open(os.path.join(base, 'config', name), 'w', encoding='utf-8') as f:
+                f.write(text)
+        with mock.patch.object(config_loader, 'BASE_DIR', base), mock.patch.object(config_loader, '_config_cache', None):
+            self.assertEqual(config_loader.load_config(), {'discogs': {'token': 'abc', 'x': 1}, 'ftp': {'port': 22}})
+        with open(os.path.join(config_loader.BASE_DIR, '.gitignore'), encoding='utf-8') as f:
+            self.assertIn('/config/config.local.yml', f.read().splitlines())
 
     def test_lookup_not_used_when_disabled_or_tagged(self):
         _, query = self.lookup({'return_value': {}}, enabled=False)
         query.assert_not_called()
         release_engine.shutil.rmtree(self.out)
-        nfo, query = self.lookup({'return_value': {}}, label='Eigenes', catalognumber='E1')
+        nfo, query = self.lookup({'return_value': {}}, label='Eigenes', catalognumber='E1', genre='Rock')
         query.assert_not_called()
         self.assertIn('Eigenes', nfo)
 
