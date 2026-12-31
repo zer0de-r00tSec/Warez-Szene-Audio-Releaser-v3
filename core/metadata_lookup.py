@@ -159,6 +159,9 @@ def _musicbrainz_options(tracks: list, source: str, contact: str, country: str, 
 def _missing(tracks: list) -> list:
     return [key for key in FIELDS if tracks[0][key] == MISSING]
 
+def missing_fields(tracks: list) -> list:
+    return [FIELDS[key] for key in _missing(tracks)]
+
 def _apply(service: str, options: dict, tracks: list):
     """Übernimmt nur eindeutige Werte."""
     for key in _missing(tracks):

@@ -541,6 +541,23 @@ class ReleaseTest(unittest.TestCase):
         os.chdir(tempfile.gettempdir())
         self.assertIn('TRACKLIST', self.read(self.run_release()[0], '.nfo'))
 
+    def test_batch_lists_incomplete_and_failed_albums(self):
+        make_mp3(self.path('voll', '1.mp3'), title='A', artist='X', album='V', genre='Rock',
+                 organization='L', catalognumber='C')
+        make_mp3(self.path('halb', '1.mp3'), title='A', artist='X', album='H', genre='Rock')
+        os.makedirs(self.path('kaputt'))
+        with open(self.path('kaputt', '1.mp3'), 'w') as f:
+            f.write('x')
+        logging.disable(logging.NOTSET)
+        with mock.patch.object(main, 'setup_logger', return_value=logging.getLogger('Releaser')), \
+                mock.patch.object(sys, 'argv', ['main.py', '-b', '-i', self.src]), \
+                self.assertLogs('Releaser') as log, self.assertRaises(SystemExit):
+            main.main()
+        summary = '\n'.join(log.output).split('Batch abgeschlossen')[1]
+        self.assertIn('halb: Label, Katalognummer fehlt', summary)
+        self.assertIn('kaputt', summary.split('Fehlgeschlagen (1)')[1])
+        self.assertNotIn('voll:', summary)
+
     def test_batch_skips_output_and_reports_failure(self):
         config_loader._config_cache['general']['output_dir'] = self.path('out')
         make_mp3(self.path('ok', '1.mp3'), title='A', artist='X', album='Y')

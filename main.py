@@ -1,6 +1,7 @@
 import os
 import sys
 import argparse
+from rich.markup import escape
 from core.config_loader import BASE_DIR, LOCAL_CONFIG, load_config, resolve_path
 from core.discogs_lookup import parse_release_id
 from core.logger import setup_logger
@@ -120,15 +121,27 @@ def main():
         logger.info(f"[cyan]Gefunden: {len(album_dirs)} Alben/Ordner zur Verarbeitung.[/cyan]")
 
         success_count = 0
+        incomplete, failed = [], []
         for directory in album_dirs:
             try:
-                process_music_release(directory, delete_source=args.delete, source_override=args.source,
-                                      overrides=overrides, check_only=args.check)
+                missing = process_music_release(directory, delete_source=args.delete, source_override=args.source,
+                                                overrides=overrides, check_only=args.check)
+                if missing:
+                    incomplete.append((directory, missing))
                 success_count += 1
             except Exception as e:
                 logger.error(f"Fehler bei Batch-Release '{os.path.basename(directory)}': {e}")
+                failed.append(directory)
 
         logger.info(f"[bold green]Batch abgeschlossen! ({success_count}/{len(album_dirs)} erfolgreich)[/bold green]")
+        if incomplete:
+            logger.warning(f"Ohne vollständige Angaben ({len(incomplete)}):")
+            for directory, missing in incomplete:
+                logger.warning(f"  {escape(os.path.relpath(directory, input_path))}: {', '.join(missing)} fehlt")
+        if failed:
+            logger.error(f"Fehlgeschlagen ({len(failed)}):")
+            for directory in failed:
+                logger.error(f"  {escape(os.path.relpath(directory, input_path))}")
         if success_count < len(album_dirs):
             sys.exit(1)
 

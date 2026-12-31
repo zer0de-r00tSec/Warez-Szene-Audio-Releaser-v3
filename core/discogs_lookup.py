@@ -83,8 +83,11 @@ def _find_results(first: dict, source: str, token: str) -> list:
     # Ohne Folgennummer und ohne festen Artist, zuletzt nur der Titel. Kein Format-Filter,
     # damit auch eine falsch angegebene Source auffällt.
     short_title = split_episode(album)[0]
+    texts = [short_title]
+    if not clean_scene_string(short_title).casefold().startswith(clean_scene_string(artist).casefold()):
+        texts.insert(0, f"{artist} {short_title}")
     others = {}
-    for text in dict.fromkeys((f"{artist} {short_title}", short_title)):
+    for text in texts:
         hits = _search({"q": text}, token)
         results = [r for r in hits if _matches(r, artist, album) or _matches_relaxed(r, artist, album)]
         if results:
