@@ -1,43 +1,27 @@
-"""Optionale Suche nach Label und Katalognummer über die MusicBrainz-API."""
-import time
+"""
+Optionale Suche nach Label, Katalognummer und Genre.
+Discogs kommt zuerst, wenn ein Token in der Config steht. Was dann noch fehlt, sucht MusicBrainz.
+
+Reihenfolge bei MusicBrainz: 1. Album-ID aus den Tags, 2. CD-Erkennung über die Tracklängen,
+3. Textsuche. Sie kommt zuletzt, weil MusicBrainz sie bei Last als Erstes abweist.
+"""
 import requests
+from core import discogs_lookup
 from core.config_loader import get_config
 from core.logger import get_logger
 from core.renamer import clean_scene_string, is_various
+from core.web_query import get_json
 
 logger = get_logger()
 
-API_URL = "https://musicbrainz.org/ws/2/release/"
+API_URL = "https://musicbrainz.org/ws/2/"
 MISSING = "N/A"
-RETRY_PAUSES = (2, 4, 8, 0)
+FIELDS = {"label": "Label", "catalog": "Katalognummer", "genre": "Genre"}
+RELEASE_INFO = "artist-credits+labels+release-groups+genres"
 MEDIA_FORMATS = {"CD": "CD", "VINYL": "Vinyl", "WEB": "Digital Media"}
-_last_request = 0.0
 
 def _query(url: str, params: dict, contact: str) -> dict:
-    """
-    MusicBrainz erlaubt im Schnitt eine Anfrage pro Sekunde und IP.
-    Bei Überlast (HTTP 503) oder Verbindungsabbruch wird mit wachsender Pause wiederholt.
-    """
-    global _last_request
-    user_agent = "AudioReleaser/3.0" + (f" ( {contact} )" if contact else "")
-    for pause in RETRY_PAUSES:
-        wait = _last_request + 1.1 - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        try:
-            response = requests.get(url, params={**params, "fmt": "json"},
-                                    headers={"User-Agent": user_agent}, timeout=10)
-            if response.status_code != 503:
-                response.raise_for_status()
-                return response.json()
-            error = requests.HTTPError("Server überlastet (HTTP 503)")
-        except requests.ConnectionError as e:
-            error = e
-        finally:
-            _last_request = time.monotonic()
-        logger.debug(f"MusicBrainz: neuer Versuch in {pause}s ({error})")
-        time.sleep(pause)
-    raise error
+    return get_json("MusicBrainz", url, {**params, "fmt": "json"}, contact)
 
 def _phrase(text: str) -> str:
     return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
@@ -45,30 +29,68 @@ def _phrase(text: str) -> str:
 def _same(a: str, b: str) -> bool:
     return clean_scene_string(a).casefold() == clean_scene_string(b).casefold()
 
-def _find_releases(tracks: list, source: str, contact: str) -> list:
-    """Sucht passende Ausgaben. Titel, Artist und Trackzahl müssen stimmen."""
-    first = tracks[0]
-    artist, album = first['release_artist'], first['album']
-    result = _query(API_URL, {"query": f"release:{_phrase(album)} AND artist:{_phrase(artist)}", "limit": 100}, contact)
+def _disc_offsets(tracks: list) -> list:
+    """
+    Rechnet die Tracklängen in CD-Sektoren um (75 pro Sekunde, Start bei 150).
+    Gibt die Startpunkte aller Tracks plus das CD-Ende zurück, oder [] bei Lücken.
+    """
+    disc = [t for t in tracks if t['disc_num'] == tracks[0]['disc_num']]
+    if [int(t['track_num']) for t in disc] != list(range(1, len(disc) + 1)) or not all(t['length'] for t in disc):
+        return []
+    offsets = [150]
+    for track in disc:
+        offsets.append(offsets[-1] + round(track['length'] * 75))
+    return offsets
 
+def _find_by_disc(tracks: list, contact: str) -> list:
+    """Erkennt eine CD an ihren Tracklängen, ganz ohne Textsuche."""
+    offsets = _disc_offsets(tracks)
+    if not offsets:
+        return []
+    toc = "+".join(map(str, [1, len(offsets) - 1, offsets[-1]] + offsets[:-1]))
+    # Das "+" trennt hier die Werte und darf nicht kodiert werden
+    result = _query(f"{API_URL}discid/-?toc={toc}", {"cdstubs": "no", "inc": RELEASE_INFO}, contact)
+    releases = result.get("releases", [])
+
+    def lengths(points):
+        # Der Vorlauf vor Track 1 fehlt nach dem Rippen, deshalb nur die Abstände vergleichen
+        return [b - a for a, b in zip(points, points[1:])]
+
+    def exact(release):
+        return any(lengths(disc.get("offsets", []) + [disc.get("sectors")]) == lengths(offsets)
+                   for medium in release.get("media", []) for disc in medium.get("discs") or [])
+
+    # Ähnliche Längen können Zufall sein: Titel oder die exakten Sektoren müssen stimmen
+    same_title = [r for r in releases if _same(r.get("title", ""), tracks[0]['album'])]
+    return [r for r in same_title if exact(r)] or same_title or [r for r in releases if exact(r)]
+
+def _find_by_text(tracks: list, contact: str) -> list:
+    """Textsuche. Titel, Artist und Trackzahl müssen stimmen."""
+    artist, album = tracks[0]['release_artist'], tracks[0]['album']
+    result = _query(API_URL + "release/",
+                    {"query": f"release:{_phrase(album)} AND artist:{_phrase(artist)}", "limit": 100}, contact)
     matches = []
     for release in result.get("releases", []):
         credit = "".join(c.get("name", "") + c.get("joinphrase", "") for c in release.get("artist-credit", []))
         artist_ok = _same(credit, artist) or (is_various(credit) and is_various(artist))
         if artist_ok and _same(release.get("title", ""), album) and release.get("track-count") == len(tracks):
             matches.append(release)
+    return matches
 
-    # Nur Ausgaben auf dem passenden Medium, eine CD hat oft eine andere Nummer als die LP
+def _narrow(releases: list, source: str, year: str, country: str) -> list:
+    """Grenzt nach Medium, Jahr und Land ein. Ein Filter, der nichts übrig lässt, wird übersprungen."""
     medium = MEDIA_FORMATS.get(source.upper())
-    if medium:
-        matches = [r for r in matches
-                   if any(medium in (m.get("format") or "") for m in r.get("media", []))] or matches
+    filters = (
+        # Eine CD hat oft eine andere Nummer als die LP
+        lambda r: medium and any(medium in (m.get("format") or "") for m in r.get("media", [])),
+        lambda r: (r.get("date") or "")[:4] == year,
+        lambda r: country and r.get("country") == country,
+    )
+    for matches in filters:
+        releases = [r for r in releases if matches(r)] or releases
+    return releases
 
-    # Das Jahr grenzt die Ausgabe ein, falls es im Tag steht
-    same_year = [r for r in matches if r.get("date", "")[:4] == first['year']]
-    return same_year or matches
-
-def _values(release: dict) -> tuple:
+def _label_and_catalog(release: dict) -> tuple:
     """Alle Labels und Katalognummern einer Ausgabe."""
     labels, catalogs = [], []
     for info in release.get("label-info", []):
@@ -80,50 +102,100 @@ def _values(release: dict) -> tuple:
             catalogs.append(catalog)
     return " / ".join(labels), " / ".join(catalogs)
 
-def fill_label_and_catalog(tracks: list, source: str):
+def _top_genre(release: dict, contact: str) -> str:
+    """Das Genre mit den meisten Stimmen."""
+    group = release.get("release-group") or {}
+    # Die Textsuche liefert keine Genres mit, dann einzeln nachfragen
+    if "genres" not in group and group.get("id"):
+        group = _query(f"{API_URL}release-group/{group['id']}", {"inc": "genres"}, contact)
+    genres = group.get("genres") or release.get("genres") or []
+    return max(genres, key=lambda g: g.get("count", 0))["name"].title() if genres else ""
+
+def _find_releases(tracks: list, source: str, contact: str, country: str) -> list:
+    first = tracks[0]
+    if first['musicbrainz_id']:
+        # Der Ripper hat die genaue Ausgabe schon getaggt
+        return [_query(f"{API_URL}release/{first['musicbrainz_id']}", {"inc": RELEASE_INFO}, contact)]
+    releases = _find_by_disc(tracks, contact) if source.upper() == "CD" else []
+    if not releases:
+        if "Unknown_Album" == first['album'] or "Unknown_Artist" == first['release_artist']:
+            logger.warning("MusicBrainz: Ohne Artist- und Album-Tag ist keine Textsuche möglich.")
+            return []
+        releases = _find_by_text(tracks, contact)
+    return _narrow(releases, source, first['year'], country)
+
+def _musicbrainz_options(tracks: list, source: str, contact: str, country: str, missing: list) -> dict:
+    releases = _find_releases(tracks, source, contact, country)
+    if not releases:
+        return {}
+    pairs = [_label_and_catalog(r) for r in releases]
+    options = {
+        'label': sorted({label for label, _ in pairs if label}),
+        'catalog': sorted({catalog for _, catalog in pairs if catalog}),
+    }
+    if 'genre' in missing:
+        try:
+            genre = _top_genre(releases[0], contact)
+            options['genre'] = [genre] if genre else []
+        except requests.RequestException as e:
+            logger.warning(f"MusicBrainz: Genre nicht abrufbar: {e}")
+    return options
+
+def _missing(tracks: list) -> list:
+    return [key for key in FIELDS if tracks[0][key] == MISSING]
+
+def _apply(service: str, options: dict, tracks: list):
+    """Übernimmt nur eindeutige Werte."""
+    for key in _missing(tracks):
+        found = options.get(key, [])
+        if len(found) == 1:
+            for track in tracks:
+                track[key] = found[0]
+            logger.info(f"{service}: {FIELDS[key]} = {found[0]}")
+        elif found:
+            logger.warning(f"{service}: {FIELDS[key]} nicht eindeutig ({', '.join(found[:8])}). "
+                           f"Mit --{key} kannst du den richtigen Wert angeben.")
+
+def fill_missing_info(tracks: list, source: str):
     """
-    Ergänzt fehlende Angaben. Vorhandene Tags haben immer Vorrang.
+    Ergänzt fehlendes Label, Katalognummer und Genre. Vorhandene Angaben haben immer Vorrang.
     Passen mehrere Ausgaben mit verschiedenen Angaben, bleibt "N/A" stehen:
     lieber keine Angabe als eine falsche.
     """
     # Es genügt, wenn irgendein Track die Angabe im Tag hat
-    for key in ('label', 'catalog'):
+    for key in FIELDS:
         known = next((t[key] for t in tracks if t[key] != MISSING), MISSING)
         for track in tracks:
-            track[key] = known
+            if track[key] == MISSING:
+                track[key] = known
 
-    first = tracks[0]
-    config = get_config().get('musicbrainz') or {}
-    if not config.get('enabled', False) or MISSING not in (first['label'], first['catalog']):
-        return
+    config = get_config()
+    country = str((config.get('lookup') or {}).get('country') or '').strip().upper()
+    token = str((config.get('discogs') or {}).get('token') or '').strip()
+    musicbrainz = config.get('musicbrainz') or {}
+    contact = str(musicbrainz.get('contact') or '').strip()
 
-    contact = str(config.get('contact') or '').strip()
-    try:
-        if first['musicbrainz_id']:
-            # Der Ripper hat die genaue Ausgabe schon getaggt
-            releases = [_query(API_URL + first['musicbrainz_id'], {"inc": "labels"}, contact)]
-        elif "Unknown_Album" == first['album'] or "Unknown_Artist" == first['release_artist']:
-            logger.warning("MusicBrainz: Ohne Artist- und Album-Tag ist keine Suche möglich.")
+    services = []
+    if token:
+        services.append(("Discogs", lambda: discogs_lookup.find_options(tracks, source, token, country)))
+    if musicbrainz.get('enabled', False):
+        services.append(("MusicBrainz",
+                         lambda: _musicbrainz_options(tracks, source, contact, country, _missing(tracks))))
+
+    for service, find in services:
+        if not _missing(tracks):
             return
-        else:
-            releases = _find_releases(tracks, source, contact)
-    except (requests.RequestException, ValueError) as e:
-        logger.warning(f"MusicBrainz nicht erreichbar, Release läuft ohne die Daten weiter: {e}")
-        return
-
-    if not releases:
-        logger.warning("MusicBrainz: Keine passende Ausgabe gefunden.")
-        return
-
-    found = [_values(r) for r in releases]
-    for index, (key, name) in enumerate((('label', 'Label'), ('catalog', 'Katalognummer'))):
-        if first[key] != MISSING:
+        try:
+            options = find()
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 401:
+                logger.warning(f"{service}: Zugang abgelehnt, bitte das Token prüfen.")
+            else:
+                logger.warning(f"{service}: Abfrage fehlgeschlagen: {e}")
             continue
-        options = sorted({values[index] for values in found if values[index]})
-        if len(options) == 1:
-            for track in tracks:
-                track[key] = options[0]
-            logger.info(f"MusicBrainz: {name} = {options[0]}")
-        elif options:
-            logger.warning(f"MusicBrainz: {name} nicht eindeutig ({', '.join(options[:8])}). "
-                           "Trage den richtigen Wert in die Tags ein.")
+        except (requests.RequestException, ValueError, KeyError) as e:
+            logger.warning(f"{service} nicht erreichbar: {e}")
+            continue
+        if not options:
+            logger.warning(f"{service}: Keine passende Ausgabe gefunden.")
+        _apply(service, options, tracks)

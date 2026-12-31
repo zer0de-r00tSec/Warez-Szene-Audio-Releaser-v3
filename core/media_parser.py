@@ -39,13 +39,15 @@ def parse_audio_file(file_path: str) -> dict:
         "title": stem,
         "album": "Unknown_Album",
         "year": "0000",
-        "genre": "Unknown_Genre",
+        "genre": "N/A",
         "label": "N/A",
         "catalog": "N/A",
         "duration_sec": 0,
+        "length": 0.0,
         "bitrate_kbps": 0,
         "bit_depth": None,
         "musicbrainz_id": "",
+        "barcode": "",
         "sample_rate": "Unknown",
         "format": ext.strip('.') # 'mp3' oder 'flac'
     }
@@ -60,6 +62,7 @@ def parse_audio_file(file_path: str) -> dict:
             raise ValueError(f"Nicht unterstütztes Audio-Format: {ext}")
 
         data["duration_sec"] = int(audio.info.length)
+        data["length"] = audio.info.length  # ungerundet, für die CD-Erkennung
         data["sample_rate"] = f"{audio.info.sample_rate / 1000:g} kHz"
         data["bitrate_kbps"] = audio.info.bitrate / 1000
 
@@ -72,6 +75,7 @@ def parse_audio_file(file_path: str) -> dict:
         data["label"] = _first_tag(audio, ("organization", "label", "publisher"), "N/A")
         data["catalog"] = _first_tag(audio, ("catalognumber", "labelno"), "N/A")
 
+        data["barcode"] = _first_tag(audio, ("barcode", "upc"), "")
         data["musicbrainz_id"] = _first_tag(audio, ("musicbrainz_albumid",), "")
 
         # Nur das Jahr (YYYY), auch bei Schreibweisen wie "01.02.2001"

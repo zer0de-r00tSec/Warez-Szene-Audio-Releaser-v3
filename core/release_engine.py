@@ -5,7 +5,7 @@ from core.config_loader import get_config, resolve_path
 from core.media_parser import parse_audio_file
 from core.renamer import generate_scene_names, get_main_artist, is_various
 from core.sfv_hasher import create_sfv, calculate_crc32
-from core.metadata_lookup import fill_label_and_catalog
+from core.metadata_lookup import fill_missing_info
 from core.playlist_maker import generate_playlists
 from core.nfo_builder import create_nfo
 from core.ftp_handler import upload_release
@@ -65,9 +65,11 @@ def _delete_source(source_dir: str, tracks: list, release_path: str):
         os.rmdir(source_dir)
         logger.info("Quellordner gelöscht.")
 
-def process_music_release(source_dir: str, delete_source: bool = False, source_override: str = None):
+def process_music_release(source_dir: str, delete_source: bool = False, source_override: str = None,
+                          overrides: dict = None):
     """
     Hauptfunktion: Verarbeitet einen Ordner voller roher Audio-Dateien zu einem fertigen Scene-Release.
+    overrides: von Hand angegebene Werte (label, catalog, genre), sie gehen vor Tags und MusicBrainz.
     """
     logger.info(f"[bold cyan]=== Starte Musik-Release für Ordner: '{os.path.basename(source_dir)}' ===[/bold cyan]")
     
@@ -93,11 +95,14 @@ def process_music_release(source_dir: str, delete_source: bool = False, source_o
     parsed_tracks = sorted(parsed_tracks, key=lambda k: (k['disc_num'], int(k['track_num'])))
 
     # === NEU: Sampler (VA) Erkennung ===
+    for track in parsed_tracks:
+        track.update({key: value for key, value in (overrides or {}).items() if value})
+
     is_compilation = _prepare_tracks(parsed_tracks)
     _assign_filenames(parsed_tracks)
     # Fertige Source (CLI-Override oder Config-Standard)
     final_source = source_override.upper() if source_override else config.get('scene_rules', {}).get('default_source', 'WEB')
-    fill_label_and_catalog(parsed_tracks, final_source)
+    fill_missing_info(parsed_tracks, final_source)
 
     if is_compilation:
         logger.info("[cyan]Sampler erkannt![/cyan]")
