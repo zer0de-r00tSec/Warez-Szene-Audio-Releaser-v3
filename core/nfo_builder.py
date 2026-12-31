@@ -1,6 +1,6 @@
 import os
 from core.logger import get_logger
-from core.config_loader import get_config
+from core.config_loader import get_config, resolve_path
 
 logger = get_logger()
 
@@ -15,7 +15,7 @@ def create_nfo(release_dir: str, release_name: str, parsed_tracks: list, final_s
     Generiert die Scene-NFO anhand der ausgelesenen Audio-Metadaten.
     """
     config = get_config()
-    template_path = config.get('meta_files', {}).get('nfo_template_path', './templates/music.nfo')
+    template_path = resolve_path(config.get('meta_files', {}).get('nfo_template_path', './templates/music.nfo'))
     
     # Nutzt jetzt final_source statt des Hardcodes
     source = final_source
@@ -23,8 +23,7 @@ def create_nfo(release_dir: str, release_name: str, parsed_tracks: list, final_s
     nfo_path = os.path.join(release_dir, f"{release_name}.nfo")
     
     if not os.path.exists(template_path):
-        logger.error(f"NFO-Template nicht gefunden unter: {template_path}")
-        return
+        raise FileNotFoundError(f"NFO-Template nicht gefunden unter: {template_path}")
 
     # 1. Globale Album-Daten aus dem ersten Track ziehen
     first_track = parsed_tracks[0]
@@ -47,6 +46,8 @@ def create_nfo(release_dir: str, release_name: str, parsed_tracks: list, final_s
     tracklist_lines = []
     for track in parsed_tracks:
         t_num = track['track_num']
+        if track.get('multi_disc'):
+            t_num = f"{track['disc_num']}{t_num}"
         t_artist = track['artist']
         t_title = track['title']
         t_time = _format_time(track['duration_sec'])
@@ -61,7 +62,7 @@ def create_nfo(release_dir: str, release_name: str, parsed_tracks: list, final_s
 
     # 4. Daten in das Dictionary für das Template packen
     nfo_data = {
-        "artist": first_track['artist'],
+        "artist": first_track.get('release_artist') or first_track['artist'],
         "album": first_track['album'],
         "genre": first_track['genre'],
         "year": first_track['year'],
@@ -90,6 +91,4 @@ def create_nfo(release_dir: str, release_name: str, parsed_tracks: list, final_s
         logger.info(f"NFO erfolgreich generiert: {os.path.basename(nfo_path)}")
         
     except KeyError as e:
-        logger.error(f"Fehlerhafter Platzhalter im NFO-Template: {e}")
-    except Exception as e:
-        logger.error(f"Fehler beim Schreiben der NFO-Datei: {e}")
+        raise ValueError(f"Fehlerhafter Platzhalter im NFO-Template: {e}") from e
