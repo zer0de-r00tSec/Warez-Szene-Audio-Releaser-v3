@@ -84,6 +84,8 @@ musicbrainz:
 
 You can also set the values yourself: `python main.py -i "./album" --label "My Label" --catalog "CAT 001" --genre "Rock"`. If the lookup misses the right edition, point it there: `--discogs "https://www.discogs.com/release/123"` (needs a Discogs token).
 
+**Check first:** `python main.py -i "./album" -s CD --check` shows the tags, anything missing or odd about them, and what the online lookup finds. It creates and deletes nothing.
+
 **SFV comment:** set `meta_files.sfv_comment`, or leave it empty for none.
 
 ---

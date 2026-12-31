@@ -6,7 +6,7 @@ from core.logger import get_logger
 
 logger = get_logger()
 
-MAX_TRIES = 10
+MAX_TRIES = 5
 # Beide Dienste erlauben im Schnitt etwa eine Anfrage pro Sekunde
 MIN_INTERVAL = 1.1
 _last_request = {}
@@ -28,20 +28,23 @@ def get_json(service: str, url: str, params: dict, contact: str = "", headers: d
         if wait > 0:
             time.sleep(wait)
         try:
-            response = requests.get(url, params=params, headers={"User-Agent": user_agent, **(headers or {})}, timeout=10)
+            response = requests.get(url, params=params, headers={"User-Agent": user_agent, **(headers or {})}, timeout=8)
             if response.status_code not in (429, 503):
                 response.raise_for_status()
                 return response.json()
             retry_after = response.headers.get("Retry-After", "")
             if retry_after.isdecimal():
                 pause = min(max(int(retry_after), 2), 10)
-            error = requests.HTTPError(f"Server überlastet (HTTP {response.status_code})")
+            # MusicBrainz nennt den Grund: "global"/"search-shed" = Server voll, sonst sind wir selbst gemeint
+            reason = response.headers.get("X-RateLimit-Who", "")
+            error = requests.HTTPError(f"Server lehnt ab (HTTP {response.status_code}"
+                                       + (f", Grund: {reason})" if reason else ")"))
         except (requests.ConnectionError, requests.Timeout) as e:
             error = e
         finally:
             _last_request[service] = time.monotonic()
         if attempt < MAX_TRIES:
-            logger.info(f"{service} ist gerade überlastet, Versuch {attempt} von {MAX_TRIES}...")
+            logger.info(f"{service} antwortet nicht, Versuch {attempt} von {MAX_TRIES}...")
             logger.debug(f"{service}: {error}")
             time.sleep(pause)
     raise error

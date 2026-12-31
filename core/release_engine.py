@@ -1,11 +1,13 @@
 import os
 import shutil
+from rich.markup import escape
 from core.logger import get_logger
 from core.config_loader import get_config, resolve_path
 from core.media_parser import parse_audio_file
 from core.renamer import generate_scene_names, get_main_artist, is_various
 from core.sfv_hasher import create_sfv, calculate_crc32
-from core.metadata_lookup import fill_missing_info
+from core.metadata_lookup import fill_missing_info, missing_fields
+from core import tag_report
 from core.playlist_maker import generate_playlists
 from core.nfo_builder import create_nfo
 from core.ftp_handler import upload_release
@@ -66,10 +68,12 @@ def _delete_source(source_dir: str, tracks: list, release_path: str):
         logger.info("Quellordner gelöscht.")
 
 def process_music_release(source_dir: str, delete_source: bool = False, source_override: str = None,
-                          overrides: dict = None):
+                          overrides: dict = None, check_only: bool = False):
     """
     Hauptfunktion: Verarbeitet einen Ordner voller roher Audio-Dateien zu einem fertigen Scene-Release.
-    overrides: von Hand angegebene Werte (label, catalog, genre), sie gehen vor Tags und MusicBrainz.
+    overrides: von Hand angegebene Werte (label, catalog, genre), sie gehen vor Tags und Online-Suche.
+    check_only: nur Tags und Suche zeigen, nichts anlegen.
+    Gibt die Namen der Angaben zurück, die offen geblieben sind, z.B. ['Katalognummer'].
     """
     logger.info(f"[bold cyan]=== Starte Musik-Release für Ordner: '{os.path.basename(source_dir)}' ===[/bold cyan]")
     
@@ -102,6 +106,7 @@ def process_music_release(source_dir: str, delete_source: bool = False, source_o
     _assign_filenames(parsed_tracks)
     # Fertige Source (CLI-Override oder Config-Standard)
     final_source = source_override.upper() if source_override else config.get('scene_rules', {}).get('default_source', 'WEB')
+    tag_report.show(parsed_tracks, final_source, source_given=bool(source_override))
     fill_missing_info(parsed_tracks, final_source)
 
     if is_compilation:
@@ -111,7 +116,13 @@ def process_music_release(source_dir: str, delete_source: bool = False, source_o
     # Wenn es verschiedene Artists gibt, greift unser "VA"-Fallback aus dem Renamer!
     release_dir_name, _ = generate_scene_names(parsed_tracks[0], source_override, is_compilation)
     logger.info(f"Generierter Scene-Name: [bold white]{release_dir_name}[/bold white]")
-    
+    if check_only:
+        first = parsed_tracks[0]
+        logger.info(f"In der NFO stünde: Label '{escape(first['label'])}', Katalognummer '{escape(first['catalog'])}', "
+                    f"Genre '{escape(first['genre'])}'")
+        logger.info("Nur geprüft, es wurde nichts angelegt.")
+        return missing_fields(parsed_tracks)
+
     release_path = os.path.join(output_base_dir, release_dir_name)
     # Nie in einen vorhandenen Ordner schreiben, sonst mischen sich zwei Releases
     if os.path.exists(release_path):
@@ -177,3 +188,4 @@ def process_music_release(source_dir: str, delete_source: bool = False, source_o
         _delete_source(source_dir, parsed_tracks, release_path)
 
     logger.info(f"[bold green]=== Release '{release_dir_name}' erfolgreich abgeschlossen! ===[/bold green]")
+    return missing_fields(parsed_tracks)

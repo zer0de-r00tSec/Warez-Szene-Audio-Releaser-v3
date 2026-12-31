@@ -1,6 +1,7 @@
 import os
 import sys
 import argparse
+from rich.markup import escape
 from core.config_loader import BASE_DIR, LOCAL_CONFIG, load_config, resolve_path
 from core.discogs_lookup import parse_release_id
 from core.logger import setup_logger
@@ -45,6 +46,9 @@ def main():
     parser.add_argument("--discogs", type=str, metavar="LINK",
                         help="Discogs-Link oder Release-ID der genauen Ausgabe (nicht im Batch-Modus)")
     parser.add_argument("--genre", type=str, help="Genre von Hand angeben")
+
+    parser.add_argument("-c", "--check", action="store_true",
+                        help="Nur prüfen: Tags und Online-Suche anzeigen, ohne etwas anzulegen oder zu löschen")
 
     parser.add_argument(
         "-q", "--quiet",
@@ -117,15 +121,27 @@ def main():
         logger.info(f"[cyan]Gefunden: {len(album_dirs)} Alben/Ordner zur Verarbeitung.[/cyan]")
 
         success_count = 0
+        incomplete, failed = [], []
         for directory in album_dirs:
             try:
-                process_music_release(directory, delete_source=args.delete, source_override=args.source,
-                                      overrides=overrides)
+                missing = process_music_release(directory, delete_source=args.delete, source_override=args.source,
+                                                overrides=overrides, check_only=args.check)
+                if missing:
+                    incomplete.append((directory, missing))
                 success_count += 1
             except Exception as e:
                 logger.error(f"Fehler bei Batch-Release '{os.path.basename(directory)}': {e}")
+                failed.append(directory)
 
         logger.info(f"[bold green]Batch abgeschlossen! ({success_count}/{len(album_dirs)} erfolgreich)[/bold green]")
+        if incomplete:
+            logger.warning(f"Ohne vollständige Angaben ({len(incomplete)}):")
+            for directory, missing in incomplete:
+                logger.warning(f"  {escape(os.path.relpath(directory, input_path))}: {', '.join(missing)} fehlt")
+        if failed:
+            logger.error(f"Fehlgeschlagen ({len(failed)}):")
+            for directory in failed:
+                logger.error(f"  {escape(os.path.relpath(directory, input_path))}")
         if success_count < len(album_dirs):
             sys.exit(1)
 
@@ -133,7 +149,7 @@ def main():
         logger.info("Starte Standard-Modus (Einzelnes Release).")
         try:
             process_music_release(input_path, delete_source=args.delete, source_override=args.source,
-                                  overrides=overrides)
+                                  overrides=overrides, check_only=args.check)
         except Exception as e:
             logger.error(f"Kritischer Fehler bei Release-Verarbeitung: {e}")
             sys.exit(1)

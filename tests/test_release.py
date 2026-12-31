@@ -17,7 +17,7 @@ from mutagen.flac import FLAC
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import main
-from core import config_loader, discogs_lookup, metadata_lookup, nfo_builder, release_engine, web_query
+from core import config_loader, discogs_lookup, metadata_lookup, nfo_builder, release_engine, tag_report, web_query
 from core.title_match import is_same_release
 from core.renamer import clean_scene_string, get_main_artist
 
@@ -430,6 +430,56 @@ class ReleaseTest(unittest.TestCase):
         self.assertFalse(is_same_release('X', 'Y', 'X', 'Folge 3'))
         self.assertTrue(is_same_release('X Folge 3', 'Y', 'X', 'Folge 3'))
 
+    def test_relaxed_match_accepts_odd_tags(self):
+        for artist, album in (('F\u00fcnf Freunde', 'F\u00fcnf Freunde - Folge 172: und die Spur der Diebe'),
+                              ('F\u00fcnf Freunde', '172/und die Spur der Diebe'),
+                              ('Enid Blyton', 'F\u00fcnf Freunde 172: und die Spur der Diebe'.replace(' 172:', '')),
+                              ('F\u00fcnf Freunde, Enid Blyton', 'Folge 172: und die Spur der Diebe')):
+            with self.subTest(artist=artist, album=album):
+                self.assertTrue(is_same_release('F\u00fcnf Freunde Und Die Spur Der Diebe', 'Enid Blyton', artist, album))
+
+    def test_wrong_source_still_finds_the_cd(self):
+        """Mit Source WEB liefert der Format-Filter nichts, die lockere Suche aber die CD."""
+        config_loader._config_cache['discogs'] = {'token': 'geheim'}
+        make_flac(self.path('1.flac'), title='A', artist='X', album='Alb')
+        hit = {'id': 1, 'title': 'X - Alb', 'format': ['CD', 'Album']}
+
+        def answer(url, params, _token):
+            if url != discogs_lookup.SEARCH_URL:
+                return self.dc_release('Lbl', 'D1')
+            return {'results': [] if params.get('format') == 'File' else [hit]}
+
+        logging.disable(logging.NOTSET)
+        with mock.patch.object(discogs_lookup, '_query', side_effect=answer), self.assertLogs('Releaser') as log:
+            name, _ = self.run_release()
+        self.assertIn('D1', self.read(name, '.nfo'))
+        self.assertIn('nur als CD', '\n'.join(log.output))
+        self.assertIn("format='File'", '\n'.join(log.output))
+        self.assertNotIn('geheim', '\n'.join(log.output))
+
+    def test_similar_hits_are_suggested_but_not_used(self):
+        logging.disable(logging.NOTSET)
+        with self.assertLogs('Releaser') as log:
+            nfo, _, _ = self.discogs([{'id': 77, 'title': 'X - Alb Remixes'}])
+        self.assertIn('--discogs 77', '\n'.join(log.output))
+        self.assertRegex(nfo, r'LABEL\.+: N/A')
+
+    def test_check_creates_and_deletes_nothing(self):
+        make_mp3(self.path('1.mp3'), title='A', artist='X', album='Y')
+        release_engine.process_music_release(self.src, delete_source=True, check_only=True)
+        self.assertFalse(os.path.exists(self.out))
+        self.assertEqual(os.listdir(self.src), ['1.mp3'])
+
+    def test_tag_problems_are_reported(self):
+        make_mp3(self.path('1.mp3'), title='A', artist='X', album='F\u00c3\u00bcnf', tracknumber='1', date='2001')
+        make_mp3(self.path('2.mp3'), artist='X', album='Y', tracknumber='4', date='2001')
+        tracks = [release_engine.parse_audio_file(self.path(f)) for f in ('1.mp3', '2.mp3')]
+        text = '\n'.join(tag_report.find_problems(tracks))
+        for part in ('Titel fehlt in 1 von 2, z.B. 2.mp3', 'Verschiedene Album-Tags', '1, 4', 'Falscher Zeichensatz'):
+            self.assertIn(part, text)
+        self.assertNotIn('Jahr', text)
+        self.assertEqual(tag_report.find_problems(tracks[:1]), ['Falscher Zeichensatz im Tag: F\u00c3\u00bcnf'])
+
     def test_discogs_link(self):
         for text in ('38070366', 'https://www.discogs.com/release/38070366', 'r38070366',
                      'https://www.discogs.com/de/release/38070366-Enid-Blyton-F%C3%BCnf-Freunde'):
@@ -490,6 +540,23 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(os.chdir, cwd)
         os.chdir(tempfile.gettempdir())
         self.assertIn('TRACKLIST', self.read(self.run_release()[0], '.nfo'))
+
+    def test_batch_lists_incomplete_and_failed_albums(self):
+        make_mp3(self.path('voll', '1.mp3'), title='A', artist='X', album='V', genre='Rock',
+                 organization='L', catalognumber='C')
+        make_mp3(self.path('halb', '1.mp3'), title='A', artist='X', album='H', genre='Rock')
+        os.makedirs(self.path('kaputt'))
+        with open(self.path('kaputt', '1.mp3'), 'w') as f:
+            f.write('x')
+        logging.disable(logging.NOTSET)
+        with mock.patch.object(main, 'setup_logger', return_value=logging.getLogger('Releaser')), \
+                mock.patch.object(sys, 'argv', ['main.py', '-b', '-i', self.src]), \
+                self.assertLogs('Releaser') as log, self.assertRaises(SystemExit):
+            main.main()
+        summary = '\n'.join(log.output).split('Batch abgeschlossen')[1]
+        self.assertIn('halb: Label, Katalognummer fehlt', summary)
+        self.assertIn('kaputt', summary.split('Fehlgeschlagen (1)')[1])
+        self.assertNotIn('voll:', summary)
 
     def test_batch_skips_output_and_reports_failure(self):
         config_loader._config_cache['general']['output_dir'] = self.path('out')
