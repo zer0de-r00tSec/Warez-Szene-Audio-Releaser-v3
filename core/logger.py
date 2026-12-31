@@ -1,6 +1,6 @@
 import logging
 from rich.logging import RichHandler
-from core.config_loader import get_config
+from core.config_loader import get_config, resolve_path
 
 def setup_logger(silent_cli=False):
     """
@@ -26,7 +26,7 @@ def setup_logger(silent_cli=False):
     # -------------------------------------------------------------
     file_formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(module)-12s | %(message)s')
 
-    file_handler = logging.FileHandler("releaser.log", mode='a', encoding='utf-8')
+    file_handler = logging.FileHandler(resolve_path("releaser.log"), mode='a', encoding='utf-8')
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(file_formatter)
     logger.addHandler(file_handler)

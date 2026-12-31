@@ -6,7 +6,7 @@ from core.logger import get_logger
 
 logger = get_logger()
 
-def _calculate_crc32(file_path: str) -> tuple:
+def calculate_crc32(file_path: str) -> tuple:
     """
     Berechnet den CRC32-Hash einer einzelnen Datei extrem RAM-schonend in Chunks.
     Gibt ein Tuple (Dateiname, Hash) zurück.
@@ -22,7 +22,7 @@ def _calculate_crc32(file_path: str) -> tuple:
         return os.path.basename(file_path), f"{crc & 0xFFFFFFFF:08x}"
     except Exception as e:
         logger.error(f"Fehler beim Hashing von {file_path}: {e}")
-        return os.path.basename(file_path), "ERROR"
+        raise
 
 def create_sfv(release_dir: str, release_name: str, file_list: list):
     """
@@ -46,16 +46,15 @@ def create_sfv(release_dir: str, release_name: str, file_list: list):
     # Hier kommt die Magie: Multithreading!
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_threads) as executor:
         # Startet das Hashing für alle Dateien gleichzeitig im Hintergrund
-        future_to_file = {executor.submit(_calculate_crc32, path): path for path in file_list}
+        future_to_file = {executor.submit(calculate_crc32, path): path for path in file_list}
 
         # Sobald eine Datei fertig ist, schnappen wir uns das Ergebnis
         for future in concurrent.futures.as_completed(future_to_file):
             file_name, file_hash = future.result()
 
-            if file_hash != "ERROR":
-                if uppercase:
-                    file_hash = file_hash.upper()
-                results.append(f"{file_name} {file_hash}")
+            if uppercase:
+                file_hash = file_hash.upper()
+            results.append(f"{file_name} {file_hash}")
 
     results.sort()
 
@@ -70,4 +69,4 @@ def create_sfv(release_dir: str, release_name: str, file_list: list):
         logger.info(f"[green]Erfolgreich:[/green] SFV gespeichert -> {os.path.basename(sfv_path)}")
     except Exception as e:
         logger.error(f"[red]Fehler beim Schreiben der SFV-Datei:[/red] {e}")
-
+        raise

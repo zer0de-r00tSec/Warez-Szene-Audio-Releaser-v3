@@ -36,7 +36,7 @@ ftp:
 # Announce Settings (Pre-Channel / Bots)
 # ==========================================
 announce:
-  global_enable: true
+  global_enable: false           # Bewusst aus: erst nach dem Testen einschalten
 
   irc:
     enabled: true

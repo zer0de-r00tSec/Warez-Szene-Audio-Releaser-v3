@@ -3,14 +3,19 @@ import os
 
 _config_cache = None
 
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+def resolve_path(path: str) -> str:
+    """Relative Pfade gelten ab dem Projektordner, egal von wo aus gestartet wird."""
+    return os.path.abspath(os.path.join(BASE_DIR, path))
+
 def load_config():
     global _config_cache
 
     if _config_cache is not None:
         return _config_cache
 
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    config_path = os.path.join(base_dir, 'config', 'config.yml')
+    config_path = os.path.join(BASE_DIR, 'config', 'config.yml')
 
     # >>> HIER IST DER TRICK <<<
     # Wir importieren den Logger erst hier drinnen. Dadurch kann die Datei

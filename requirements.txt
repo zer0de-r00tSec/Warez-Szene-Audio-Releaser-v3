@@ -5,6 +5,9 @@
 # Core Audio & Meta Parsing
 mutagen>=1.47.0
 
+# ASCII-Umschrift fuer Dateinamen
+anyascii>=0.3.2
+
 # FTP & SFTP Uploads
 paramiko>=3.4.0
 

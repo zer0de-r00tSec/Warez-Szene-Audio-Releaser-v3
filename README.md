@@ -27,7 +27,7 @@ Say goodbye to manual renaming and tagging. **Fully automated. Zero bloat.**
 ## 🔥 Features
 
 * **🏷️ Smart Tag Parsing:** Uses `mutagen` to extract exact durations, bitrates, sample rates, catalog numbers, and labels directly from the audio files.
-* **📏 Strict Scene Renaming:** Forces strict Scene rules for directories and files (replaces spaces with underscores, normalizes umlauts, drops illegal characters).
+* **📏 Strict Scene Renaming:** Forces strict Scene rules for directories and files (replaces spaces with underscores, transliterates umlauts, accents and non-Latin scripts to plain ASCII).
 * **💿 Sampler Auto-Detection:** Automatically detects multi-artist albums and prefixes the release folder with `VA-` (Various Artists).
 * **📝 Meta-Data Generation:** 
   * Blazing fast, multi-threaded CRC32 `.sfv` hashing.
@@ -51,13 +51,13 @@ Say goodbye to manual renaming and tagging. **Fully automated. Zero bloat.**
    ```bash
    pip install -r requirements.txt
    ```
-   *(Required: `mutagen`, `paramiko`, `pyyaml`, `requests`, `rich`)*
+   *(Required: `mutagen`, `anyascii`, `paramiko`, `pyyaml`, `requests`, `rich`)*
 
 ---
 
 ## ⚙️ Configuration
 
-All settings are stored in `config/config.yml`. Open it and adjust your Group Name, FTP credentials, and Announce settings. 
+All settings are stored in `config/config.yml`. Open it and adjust your Group Name, FTP credentials, and Announce settings. Announcements are off by default (`announce.global_enable`). Relative paths are resolved from the project folder. 
 
 Templates for your NFO and announce texts are located in the `templates/` directory. Feel free to customize your ASCII art!
 
@@ -83,7 +83,7 @@ Got a folder full of unsorted albums? Process them ALL at once recursively:
 python main.py -i "./input_music/Unsorted_Albums" --batch
 ```
 
-**Auto-Delete Source Files after successful Release:**
+**Auto-Delete Source Audio after successful Release** (only after every copy has been verified; other files in the folder are kept):
 ```bash
 python main.py -i "./input_music/Album" --delete
 ```
@@ -91,6 +91,11 @@ python main.py -i "./input_music/Album" --delete
 **Quiet Mode (No CLI colors/output, only logs to file):**
 ```bash
 python main.py -i "./input_music/Album" -q
+```
+
+**Run the tests:**
+```bash
+python -m unittest discover -s tests
 ```
 
 ---

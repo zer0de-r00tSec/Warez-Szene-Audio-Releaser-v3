@@ -1,7 +1,7 @@
 import os
 import sys
 import argparse
-from core.config_loader import load_config
+from core.config_loader import load_config, resolve_path
 from core.logger import setup_logger
 from core.release_engine import process_music_release
 
@@ -29,7 +29,7 @@ def main():
     parser.add_argument(
         "--delete",
         action="store_true",
-        help="Autodelete: Löscht den Quellordner nach erfolgreichem Release!"
+        help="Autodelete: Löscht die Audio-Dateien der Quelle, nachdem die Kopien geprüft wurden"
     )
 
     parser.add_argument(
@@ -57,11 +57,16 @@ def main():
     config = load_config()
 
     # 3. Input-Pfad bestimmen (CLI hat Vorrang vor Config)
-    input_path = args.input if args.input else config.get('general', {}).get('input_dir', './input_music')
-    input_path = os.path.abspath(input_path)
+    input_path = os.path.abspath(args.input) if args.input else resolve_path(
+        config.get('general', {}).get('input_dir', './input_music'))
 
-    if not os.path.exists(input_path):
-        logger.error(f"[red]Abbruch: Input-Pfad existiert nicht -> {input_path}[/red]")
+    if not args.input and not os.path.exists(input_path):
+        os.makedirs(input_path)
+        logger.info(f"Input-Ordner angelegt: {input_path}. Lege dort dein Album ab und starte erneut.")
+        sys.exit(0)
+
+    if not os.path.isdir(input_path):
+        logger.error(f"[red]Abbruch: Input-Ordner existiert nicht -> {input_path}[/red]")
         sys.exit(1)
 
     # 4. Verarbeitung starten
@@ -71,13 +76,17 @@ def main():
         valid_exts = ('.mp3', '.flac')
         album_dirs = set()
 
+        output_dir = resolve_path(config.get('general', {}).get('output_dir', './releases'))
+
         for root, dirs, files in os.walk(input_path):
+            # Fertige Releases nicht noch einmal verarbeiten
+            dirs[:] = [d for d in dirs if os.path.join(root, d) != output_dir]
             for file in files:
                 if file.lower().endswith(valid_exts):
                     album_dirs.add(root)
                     break
 
-        album_dirs = list(album_dirs)
+        album_dirs = sorted(album_dirs)
 
         if not album_dirs:
             logger.warning(f"Keine Ordner mit MP3/FLAC-Dateien in '{input_path}' gefunden.")
@@ -94,6 +103,8 @@ def main():
                 logger.error(f"Fehler bei Batch-Release '{os.path.basename(directory)}': {e}")
 
         logger.info(f"[bold green]Batch abgeschlossen! ({success_count}/{len(album_dirs)} erfolgreich)[/bold green]")
+        if success_count < len(album_dirs):
+            sys.exit(1)
 
     else:
         logger.info("Starte Standard-Modus (Einzelnes Release).")
@@ -105,5 +116,7 @@ def main():
 
 
 if __name__ == "__main__":
-    os.environ['PYTHONIOENCODING'] = 'utf-8'
+    # Umgeleitete Ausgabe ist unter Windows sonst cp1252 und scheitert an Sonderzeichen
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding='utf-8', errors='replace')
     main()

@@ -42,6 +42,7 @@ def generate_playlists(release_dir: str, parsed_tracks: list, release_name: str)
             logger.info(f"M3U Playlist erstellt: {os.path.basename(m3u_path)}")
         except Exception as e:
             logger.error(f"Fehler beim Erstellen der M3U Playlist: {e}")
+            raise
 
     # ---------------------------------------------------------
     # 2. PLS Generieren (Optional, oft in Web-Radios genutzt)
@@ -68,4 +69,4 @@ def generate_playlists(release_dir: str, parsed_tracks: list, release_name: str)
             logger.info(f"PLS Playlist erstellt: {os.path.basename(pls_path)}")
         except Exception as e:
             logger.error(f"Fehler beim Erstellen der PLS Playlist: {e}")
-
+            raise
